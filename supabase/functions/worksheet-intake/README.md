@@ -152,8 +152,8 @@ survivors is refused rather than published thin. The checks live in
 
 - the marked answer is exactly one of the options, and no two options are the same
 - options have no `A.`/`B)` prefixes (the app draws its own letters, see #29)
-- numeric answers are plain numbers, since the app's answer box is
-  `type="number"` and a fraction answer would always be marked wrong
+- typed answers are a form the app can grade: a number, a simplest-form
+  fraction or mixed number, a clock time, money or a percent
 - no question refers to a picture or diagram Jaden can't see
 - an independent solve, which never sees the key, reaches the same answer
 
