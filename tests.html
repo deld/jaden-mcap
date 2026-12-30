@@ -899,6 +899,60 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
     return 'multi + numeric + Enter';
   });
 
+  suite('🌙 Dark mode — Ember (iframe)');
+
+  await test('The switch turns the whole app dark, is remembered, and light is the default', async () => {
+    const had = localStorage.getItem('ask_theme');
+    try {
+      const root = aDoc.documentElement, tok = (n) => appIframe.getComputedStyle(root).getPropertyValue(n).trim();
+      appIframe.setTheme(false);
+      assert(!root.dataset.theme && tok('--bg') === '#f2f6f1', 'light should be the plain default');
+      const btn = aDoc.getElementById('theme-btn');
+      assert(btn && btn.closest('#section-nav'), 'the switch belongs in the top bar, which every screen keeps');
+      btn.click();
+      assert(root.dataset.theme === 'ember' && tok('--bg') === '#150e28', 'the switch did not apply Ember');
+      assert(btn.getAttribute('aria-checked') === 'true', 'switch state not announced');
+      assert(tok('--f-disp').includes('Nunito'), 'Ember should bring its own lettering');
+      assert(localStorage.getItem('ask_theme') === 'ember', 'choice not remembered');
+      assert(tok('--streak') !== tok('--acc'), 'streaks need their own colour');
+      const src = await fetch('/index.html').then(r => r.text());
+      assert(src.indexOf("getItem('ask_theme')") < src.indexOf('<style>'), 'theme must be set before first paint');
+    } finally {
+      appIframe.setTheme(had === 'ember');
+      if (had === null) localStorage.removeItem('ask_theme');
+    }
+    return 'switch, memory, default';
+  });
+
+  await test('Text is readable on every surface, light and dark', async () => {
+    const was = appIframe.isDark(), had = localStorage.getItem('ask_theme');
+    const el = aDoc.createElement('div'); aDoc.body.appendChild(el);
+    const rgb = (bg) => { el.style.background = bg; return appIframe.getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number); };
+    const over = ([r,g,b,a=1], u) => [r,g,b].map((v,i) => v*a + u[i]*(1-a));
+    const lum = (c) => { const [r,g,b] = c.map(v => { v/=255; return v<=.03928 ? v/12.92 : ((v+.055)/1.055)**2.4; }); return .2126*r+.7152*g+.0722*b; };
+    const ratio = (a,b) => { const [x,y] = [lum(a),lum(b)].sort((m,n)=>n-m); return (x+.05)/(y+.05); };
+    const low = [];
+    try {
+      for (const dark of [false, true]) {
+        appIframe.setTheme(dark);
+        const surf = rgb('var(--surface)');
+        const check = (fg, bg, min) => {
+          const under = over(rgb(`var(${bg})`), surf), c = ratio(over(rgb(`var(${fg})`), under), under);
+          if (c < min) low.push(`${dark ? 'dark' : 'light'} ${fg} on ${bg}: ${c.toFixed(2)}`);
+        };
+        for (const bg of ['--surface', '--surface-2', '--bg', '--ok-soft', '--bad-soft', '--streak-soft', '--tint-ok', '--tint-bad'])
+          { check('--tx', bg, 7); check('--tx-2', bg, 4.5); }
+        check('--acc-on', '--acc', 4.5); check('--sem-on', '--ok', 4.5); check('--sem-on', '--bad', 4.5);
+        check('--ok', '--ok-soft', 3.9); check('--bad', '--bad-soft', 3.9); check('--sol-tx', '--sol-bg', 4.5);
+      }
+    } finally {
+      el.remove(); appIframe.setTheme(was);
+      if (had === null) localStorage.removeItem('ask_theme');
+    }
+    assert(!low.length, low.join('; '));
+    return 'body, secondary, right/wrong and button text all pass';
+  });
+
   suite('🧠 App Logic — data loading (iframe)');
 
   await test('loadAppData() populates DOMAIN_COUNTS with 215+ Math questions', async () => {
