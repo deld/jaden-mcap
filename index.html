@@ -6,20 +6,24 @@
   <title>After School Knowledge (ASK)</title>
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#2f6b4f">
+  <script>
+    // Before first paint, so a dark-mode open never flashes light.
+    try { if (localStorage.getItem('ask_theme') === 'ember') document.documentElement.dataset.theme = 'ember'; } catch (e) {}
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Syne:wght@700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Nunito:wght@600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap">
   <style>
     /* ══════════════════════════════════════════════════════════════════
        DESIGN TOKENS
 
-       Two surfaces with opposite jobs:
-         Dew (default)    - light, calm, emerald. Working surfaces: problems,
-                            reading, review, parent dashboard. Job is FOCUS.
-         Night Mission    - dark navy + gold. Reward surfaces: home, level map,
-                            badge case, level-up. Job is MOTIVATION.
+       Two themes, one set of names. Dew (light) is the default; Ember (dark)
+       redefines the same tokens under [data-theme="ember"]. Jaden's switch in
+       the top bar picks one and the device remembers it.
 
-       Walking from a bright working surface into a dark celebratory one is
+       A component should never need its own dark rule: use a token. Fills with
+       text on them have a matching ink token (--acc-on, --sem-on, --streak-on)
+       because Ember's fills are bright and need dark text, not white.
        ══════════════════════════════════════════════════════════════════ */
     :root {
       /* ── Dew: grounds & surfaces ── */
@@ -33,7 +37,7 @@
 
       /* ── Dew: ink ── */
       --tx:            #16281a;
-      --tx-2:          #56705a;
+      --tx-2:          #536d57;
       --tx-3:          #7d9280;
 
       /* ── Dew: accent ── */
@@ -58,12 +62,27 @@
       --warn-soft:     rgba(176,109,21,.14);
       --bad:           #b3453f;
       --bad-soft:      rgba(179,69,63,.14);
+      --sem-on:        #ffffff;   /* text on --ok / --bad */
+      --streak-on:     #ffffff;   /* text on --streak */
+
+      /* ── Quiet tints: review cards, worked solutions, lesson links ── */
+      --tint:          #fafbff;
+      --tint-ok:       #f0fdf8;
+      --tint-bad:      #fff5f5;
+      --tint-skip:     #f9fafb;
+      --info-soft:     #e8f0fe;
+      --sol-tx:        #6d28d9;
+      --sol-bg:        #f5f3ff;
+      --sol-line:      var(--sol-line);
+      --watch-tx:      #c2410c;
+      --watch-bg:      #fff7ed;
+      --watch-line:    #fed7aa;
+      --gate-bg:       var(--tx);
 
       /* ── Type ── */
       --f-disp: 'Fraunces', Georgia, 'Times New Roman', serif;
       --f-body: 'Source Sans 3', system-ui, -apple-system, 'Segoe UI', sans-serif;
       --f-num:  'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-      --f-rwd:  'Syne', var(--f-body);
 
       /* ── Shape ── */
       --r1: 11px;
@@ -75,6 +94,66 @@
       --sh-2: 0 2px 6px rgba(22,40,26,.07), 0 12px 28px -14px rgba(22,40,26,.22);
       --sh-3: 0 4px 12px rgba(22,40,26,.09), 0 28px 60px -24px rgba(22,40,26,.34);
     }
+
+    /* ── EMBER: dark plum ground, warm orange accent, softer shapes ──
+       Ember's accent is orange, which in Dew belongs to streaks. So streaks
+       turn violet here and orange means "press me", never both. */
+    :root[data-theme="ember"] {
+      color-scheme: dark;
+      --bg:            #150e28;
+      --bg-deep:       #0f0a1e;
+      --surface:       #201639;
+      --surface-2:     #2c1f4d;
+      --surface-3:     #392a5f;
+      --line:          rgba(226,214,255,.12);
+      --line-strong:   rgba(226,214,255,.24);
+      --tx:            #f2ecff;
+      --tx-2:          #b9aedb;
+      --tx-3:          #9a8dc0;
+      --acc:           #fb8b3c;
+      --acc-on:        #1a1005;
+      --acc-soft:      rgba(251,139,60,.14);
+      --acc-line:      rgba(251,139,60,.42);
+      --acc-2:         #fdba74;
+      --streak:        #c084fc;
+      --streak-soft:   rgba(192,132,252,.13);
+      --streak-on:     #1c0b30;
+      --ok:            #4ade80;
+      --ok-soft:       rgba(74,222,128,.13);
+      --warn:          #fbbf24;
+      --warn-soft:     rgba(251,191,36,.14);
+      --bad:           #f87171;
+      --bad-soft:      rgba(248,113,113,.13);
+      --sem-on:        #150e28;
+      --tint:          #271b45;
+      --tint-ok:       rgba(74,222,128,.07);
+      --tint-bad:      rgba(248,113,113,.07);
+      --tint-skip:     #271b45;
+      --info-soft:     #2c1f4d;
+      --sol-tx:        #d0a8fd;
+      --sol-bg:        rgba(192,132,252,.10);
+      --sol-line:      rgba(192,132,252,.35);
+      --watch-tx:      #fdba74;
+      --watch-bg:      rgba(251,139,60,.12);
+      --watch-line:    rgba(251,139,60,.38);
+      --gate-bg:       var(--bg);
+      --f-disp: 'Nunito', system-ui, sans-serif;
+      --f-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --r1: 14px;
+      --r2: 20px;
+      --r3: 28px;
+      --sh-1: 0 1px 2px rgba(0,0,0,.3);
+      --sh-2: 0 2px 6px rgba(0,0,0,.3), 0 12px 28px -14px rgba(0,0,0,.6);
+      --sh-3: 0 4px 12px rgba(0,0,0,.35), 0 28px 60px -24px rgba(0,0,0,.75);
+    }
+    [data-theme="ember"] body {
+      background:
+        radial-gradient(ellipse 90% 34% at 50% 100%, rgba(251,139,60,.10), transparent 62%) fixed,
+        radial-gradient(ellipse 66% 40% at 22% 0%, rgba(192,132,252,.09), transparent 60%) fixed,
+        var(--bg);
+    }
+    [data-theme="ember"] :is(h1, h2, h3, .display, .q-text) { font-weight: 800; letter-spacing: -.02em; }
+    [data-theme="ember"] :is(.btn-primary, .btn-next, .btn-check, .btn-test-start):not(:disabled) { box-shadow: 0 0 22px -6px var(--acc); }
 
     /* Numerals line up in columns wherever they are compared. */
     .num, .stat-num, .nav-count { font-variant-numeric: tabular-nums; }
@@ -108,13 +187,6 @@
       gap: 10px;
     }
 
-    /* ── STARS ── */
-    /* Stars belong to the dark ground. Hidden by default; the reward
-       surface turns them back on where they actually read. */
-    .stars { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:0; overflow:hidden; display:none; }
-    body.has-reward .stars { display:block; }
-    .star  { position:absolute; border-radius:50%; background:#dbe6ff; animation:twinkle 3s infinite alternate; }
-    @keyframes twinkle { from{opacity:.12} to{opacity:.8} }
     @keyframes spin { to{transform:rotate(360deg)} }
 
     /* ── SECTION NAV ── */
@@ -169,6 +241,10 @@
     }
     #section-nav::-webkit-scrollbar { display: none; }
     .section-btn { flex: none; scroll-snap-align: center; }
+
+    /* Light / dark. Icon only, so the bar still fits a phone. */
+    .theme-btn { padding:7px 11px; margin-left:2px; border-left:1px solid var(--line); border-radius:0 40px 40px 0; }
+    .theme-btn .ico { margin:0; }
 
     /* ── SUBJECT TOGGLE ── */
     #subject-toggle {
@@ -349,7 +425,7 @@
     .learn-typed { color:var(--tx-2); text-decoration:line-through; text-decoration-color:var(--bad); }
     .lm { padding:0 1px; border-radius:3px; }
     .lm-ok { color:var(--ok); }
-    .lm-wrong { color:#fff; background:var(--bad); }
+    .lm-wrong { color:var(--sem-on); background:var(--bad); }
     .lm-missing { color:var(--bad); border-bottom:3px solid var(--bad); }
     .learn-done { text-align:center; }
     .learn-big { font-size:3rem; }
@@ -392,7 +468,7 @@
       font-size:.8rem; font-weight:600; padding:6px 12px; border-radius:var(--r1);
       border:1px solid var(--acc-line); background:var(--bg); color:var(--tx);
     }
-    .ib-actions button.ib-primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+    .ib-actions button.ib-primary { background:var(--acc); border-color:var(--acc); color:var(--acc-on); }
     .ib-actions button:disabled { opacity:.5; cursor:default; }
     .ib-list { margin:9px 0 0; padding-left:1.2em; font-size:.8rem; color:var(--tx-2); }
     .ib-list li { margin:5px 0; white-space:pre-line; }
@@ -508,7 +584,7 @@
     .btn:disabled { opacity:.45; cursor:not-allowed; transform:none; box-shadow:none; filter:none; }
     .q-action .btn { min-width:210px; }
     .btn-check   { background:var(--acc);    color:var(--acc-on); margin-top:12px; }
-    .btn-shuffle { background:var(--streak); color:#fff; }
+    .btn-shuffle { background:var(--streak); color:var(--streak-on); }
 
     /* ── HUD ── */
     .hud { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px; }
@@ -576,8 +652,8 @@
       flex-shrink:0; transition:background .15s, color .15s;
     }
     .option.selected .opt-letter { background:var(--acc); color:var(--acc-on); }
-    .option.correct  .opt-letter { background:var(--ok);  color:#fff; }
-    .option.wrong    .opt-letter { background:var(--bad); color:#fff; }
+    .option.correct  .opt-letter { background:var(--ok);  color:var(--sem-on); }
+    .option.wrong    .opt-letter { background:var(--bad); color:var(--sem-on); }
 
     /* ── SPELLING ── */
     .spelling-area { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:6px; }
@@ -630,7 +706,7 @@
     .bar-chart { border-left:3px solid var(--tx); border-bottom:3px solid var(--tx); display:flex; align-items:flex-end; gap:12px; height:100px; padding-left:8px; }
     .bar-group { display:flex; flex-direction:column; align-items:center; gap:3px; }
     .bar { width:32px; border-radius:4px 4px 0 0; background:var(--acc); }
-    .bar-label { font-size:.65rem; font-weight:600; color:#444; text-align:center; max-width:40px; }
+    .bar-label { font-size:.65rem; font-weight:600; color:var(--tx-2); text-align:center; max-width:40px; }
     .bar-val   { font-size:.72rem; font-weight:700; color:var(--tx); }
 
     /* ── END SCREEN ── */
@@ -684,13 +760,13 @@
     }
     #story-modal.open { display:flex; align-items:flex-start; justify-content:center; }
     .story-modal-inner {
-      background:white; border-radius:18px; padding:24px;
+      background:var(--surface); border-radius:18px; padding:24px;
       width:100%; max-width:700px; max-height:90vh; overflow-y:auto;
       position:relative; margin:auto;
     }
     .modal-close {
       position:sticky; top:0; float:right;
-      background:var(--bad); color:white; border:none;
+      background:var(--bad); color:var(--sem-on); border:none;
       border-radius:50%; width:34px; height:34px;
       font-size:1.1rem; cursor:pointer; font-weight:800;
       line-height:34px; text-align:center;
@@ -706,7 +782,7 @@
     /* ── TEST MODE TIMER ── */
     .test-timer {
       display: inline-flex; align-items: center; gap: 5px;
-      background: #e8f0fe; color: var(--tx);
+      background: var(--info-soft); color: var(--tx);
       border: 1.5px solid var(--acc-soft); border-radius: 20px;
       padding: 4px 12px; font-size: .85rem; font-weight: 700;
       transition: background .3s, color .3s, border-color .3s;
@@ -726,10 +802,10 @@
     .count-btn, .time-btn {
       padding: 8px 20px; border: 2px solid var(--line-strong); border-radius: 30px;
       font-size: .92rem; font-weight: 700; cursor: pointer;
-      background: white; color: var(--tx-2); transition: all .15s;
+      background:var(--surface); color: var(--tx-2); transition: all .15s;
     }
     .count-btn.active, .time-btn.active {
-      border-color: var(--tx); background: var(--tx); color: white;
+      border-color: var(--tx); background:var(--tx); color:var(--surface);
     }
     .count-btn:hover:not(.active), .time-btn:hover:not(.active) {
       border-color: var(--tx); color: var(--tx);
@@ -769,7 +845,7 @@
       padding:18px 20px; margin-bottom:16px;
     }
     .mcap-preset-box .mcap-badge {
-      display:inline-block; background:var(--tx); color:white;
+      display:inline-block; background:var(--tx); color:var(--surface);
       font-size:.72rem; font-weight:800; letter-spacing:.5px;
       padding:3px 10px; border-radius:20px; margin-bottom:10px;
       text-transform:uppercase;
@@ -779,7 +855,7 @@
     .mcap-stat-num { font-size:1.8rem; font-weight:900; color:var(--tx); line-height:1; }
     .mcap-stat-label { font-size:.75rem; color:var(--tx-2); font-weight:600; margin-top:2px; }
     .mcap-sections { font-size:.8rem; color:var(--tx-2); margin-top:10px; }
-    .btn-outlined:hover { background: var(--tx); color: white; }
+    .btn-outlined:hover { background:var(--tx); color:var(--surface); }
     /* ── GRADE CARDS ── */
     .grade-cards {
       display: flex; gap: 14px; justify-content: center; flex-wrap: wrap;
@@ -849,8 +925,8 @@
     .breakdown-row td { padding: 7px 6px; font-size: .88rem; border-bottom: 1px solid var(--surface-2); }
     .breakdown-domain { font-weight: 700; color: var(--tx); }
     .mini-bar-wrap { width: 90px; background: var(--line); border-radius: 6px; height: 8px; overflow: hidden; display: inline-block; vertical-align: middle; }
-    .mini-bar { height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--tx), #1a6bb5); }
-    .mini-bar.good { background: linear-gradient(90deg, var(--ok), #16a34a); }
+    .mini-bar { height: 100%; border-radius: 6px; background: var(--acc); }
+    .mini-bar.good { background: var(--ok); }
     .mini-bar.warn { background: linear-gradient(90deg, var(--streak), var(--streak)); }
     .mini-bar.bad  { background: var(--bad); }
     .breakdown-score { font-weight: 700; color: var(--tx); white-space: nowrap; }
@@ -957,22 +1033,22 @@
     /* Watch lesson button inside review items */
     .watch-btn {
       display: inline-flex; align-items: center; gap: 5px;
-      background: #fff7ed; color: #c2410c; border: 1.5px solid #fed7aa;
+      background: var(--watch-bg); color: var(--watch-tx); border: 1.5px solid var(--watch-line);
       border-radius: 16px; padding: 4px 12px; font-size: .78rem;
       font-weight: 700; cursor: pointer; margin-top: 8px;
       transition: background .12s;
     }
-    .watch-btn:hover { background: #ffedd5; }
+    .watch-btn:hover { filter: brightness(1.05); }
 
     /* ── PIN GATE ── */
     #pin-gate {
       position: fixed; inset: 0; z-index: 9999;
-      background: linear-gradient(135deg, var(--tx) 0%, var(--tx) 50%, var(--tx) 100%);
+      background: var(--gate-bg);
       display: flex; align-items: center; justify-content: center;
     }
     #pin-gate.unlocked { display: none; }
     .pin-card {
-      background: white; border-radius: 24px; padding: 36px 32px;
+      background:var(--surface); border-radius: 24px; padding: 36px 32px;
       text-align: center; width: 100%; max-width: 340px;
       box-shadow: 0 24px 64px rgba(0,0,0,.5);
     }
@@ -992,7 +1068,7 @@
     }
     .pin-key {
       padding: 14px; border: 2px solid var(--line); border-radius: 12px;
-      font-size: 1.2rem; font-weight: 700; cursor: pointer; background: white;
+      font-size: 1.2rem; font-weight: 700; cursor: pointer; background:var(--surface);
       color: var(--tx); transition: all .12s;
     }
     .pin-key:hover { background: var(--acc-soft); border-color: var(--tx); }
@@ -1005,11 +1081,11 @@
     .pin-switch:hover { color: var(--tx); }
     .parent-trigger {
       margin-top: 14px; background: none; border: none; cursor: pointer;
-      color: rgba(255,255,255,.35); font-size: .72rem; font-weight: 600;
+      color: var(--tx-3); font-size: .72rem; font-weight: 600;
       letter-spacing: .3px; padding: 4px 8px; border-radius: 8px;
       transition: color .15s;
     }
-    .parent-trigger:hover { color: rgba(255,255,255,.65); }
+    .parent-trigger:hover { color: var(--tx-2); }
 
     /* ── PARENT MODE ── */
     #parent-mode {
@@ -1019,13 +1095,13 @@
     }
     #parent-mode.visible { display: flex; }
     .parent-card {
-      background: rgba(255,255,255,.97); border-radius: 24px;
+      background: var(--surface); border-radius: 24px;
       padding: 30px 28px; width: 100%; max-width: 440px;
-      box-shadow: 0 20px 60px rgba(0,0,0,.4); position: relative; z-index: 1;
+      box-shadow: var(--sh-3); position: relative; z-index: 1;
     }
     .parent-dash-card {
-      background: rgba(255,255,255,.97); border-radius: 20px;
-      padding: 18px 22px; box-shadow: 0 8px 32px rgba(0,0,0,.22);
+      background: var(--surface); border-radius: 20px;
+      padding: 18px 22px; box-shadow: var(--sh-2);
       position: relative; z-index: 1; width: 100%; max-width: 1100px;
     }
     .parent-back-btn {
@@ -1086,7 +1162,7 @@
     .ps-pct.bad  { background: var(--bad-soft); color: var(--bad); }
     /* Mid/bottom flex rows */
     .parent-flex-row { width: 100%; max-width: 1100px; display: flex; gap: 14px; flex-wrap: wrap; }
-    .parent-flex-card { background: rgba(255,255,255,.97); border-radius: 20px; padding: 18px 22px; box-shadow: 0 8px 32px rgba(0,0,0,.22); position: relative; z-index: 1; }
+    .parent-flex-card { background: var(--surface); border-radius: 20px; padding: 18px 22px; box-shadow: var(--sh-2); position: relative; z-index: 1; }
     .pin-error { color: var(--bad); font-size: .85rem; font-weight: 700; margin-top: 10px; min-height: 20px; }
 
     /* ── QUESTION GRID (results screen) ── */
@@ -1112,11 +1188,11 @@
     .review-list { display: flex; flex-direction: column; gap: 14px; }
     .review-item {
       border: 2px solid var(--line); border-radius: 14px; padding: 14px 16px;
-      background: #fafbff;
+      background: var(--tint);
     }
-    .review-item.ri-correct { border-color: var(--ok); background: #f0fdf8; }
-    .review-item.ri-wrong   { border-color: var(--bad); background: #fff5f5; }
-    .review-item.ri-skip    { border-color: var(--line); background: #f9fafb; }
+    .review-item.ri-correct { border-color: var(--ok); background: var(--tint-ok); }
+    .review-item.ri-wrong   { border-color: var(--bad); background: var(--tint-bad); }
+    .review-item.ri-skip    { border-color: var(--line); background: var(--tint-skip); }
     .review-item-header {
       display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
       flex-wrap: wrap;
@@ -1140,14 +1216,14 @@
     .review-opt.ro-correct-ans  { background: var(--ok-soft); color: var(--ok); font-weight: 700; }
     .review-opt.ro-chosen-right { background: var(--ok-soft); color: var(--ok); font-weight: 700; }
     .ro-letter { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 800; background: var(--line); color: var(--tx-2); }
-    .ro-chosen-wrong .ro-letter { background: var(--bad); color: white; }
-    .ro-correct-ans  .ro-letter { background: var(--ok); color: white; }
-    .ro-chosen-right .ro-letter { background: var(--ok); color: white; }
+    .ro-chosen-wrong .ro-letter { background:var(--bad); color:var(--sem-on); }
+    .ro-correct-ans  .ro-letter { background:var(--ok); color:var(--sem-on); }
+    .ro-chosen-right .ro-letter { background:var(--ok); color:var(--sem-on); }
     .review-hint { margin-top: 8px; font-size: .82rem; color: var(--tx-2); font-style: italic; padding: 7px 10px; background: var(--surface-2); border-radius: 8px; border-left: 3px solid var(--tx-3); }
-    .review-solution { margin-top: 10px; border-radius: 10px; overflow: hidden; border: 1.5px solid #c4b5fd; }
-    .review-solution-toggle { width: 100%; text-align: left; background: #f5f3ff; border: none; padding: 8px 12px; font-size: .82rem; font-weight: 700; color: #6d28d9; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .review-solution { margin-top: 10px; border-radius: 10px; overflow: hidden; border: 1.5px solid var(--sol-line); }
+    .review-solution-toggle { width: 100%; text-align: left; background: var(--sol-bg); border: none; padding: 8px 12px; font-size: .82rem; font-weight: 700; color:var(--sol-tx); cursor: pointer; display: flex; align-items: center; gap: 6px; }
     .review-solution-toggle:hover { background: var(--surface-2); }
-    .review-solution-body { display: none; padding: 10px 14px; background: #faf8ff; font-size: .84rem; color: var(--tx-2); line-height: 1.6; white-space: pre-wrap; }
+    .review-solution-body { display: none; padding: 10px 14px; background:var(--sol-bg); font-size: .84rem; color: var(--tx-2); line-height: 1.6; white-space: pre-wrap; }
     .review-solution-body.open { display: block; }
 
     /* ── WEAK AREAS BUTTON ── */
@@ -1159,8 +1235,8 @@
       cursor: pointer; transition: transform .15s, box-shadow .15s;
       margin-top: 10px;
     }
-    .weak-areas-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(124,58,237,.35); }
-    .weak-badge { background: var(--bad); color: white; border-radius: 10px; font-size: .7rem; padding: 1px 7px; font-weight: 800; }
+    .weak-areas-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 18px var(--acc-line); }
+    .weak-badge { background:var(--bad); color:var(--sem-on); border-radius: 10px; font-size: .7rem; padding: 1px 7px; font-weight: 800; }
 
     /* ── DESKTOP STORY PANEL (two-column reading layout) ── */
     .q-layout { display: contents; } /* flat on mobile — grid kicks in on desktop */
@@ -1242,16 +1318,16 @@
   .sd-row { display:grid; grid-template-columns:28px 1fr auto auto; align-items:start; gap:6px 10px; padding:8px 12px; border-bottom:1px solid var(--surface-2); font-size:.78rem; }
   .sd-row:last-child { border-bottom:none; }
   .sd-icon { font-size:.9rem; padding-top:1px; }
-  .sd-q { color:#1e293b; line-height:1.4; }
+  .sd-q { color:var(--tx); line-height:1.4; }
   .sd-ans { font-size:.72rem; white-space:nowrap; }
   .sd-ans .yours { color:var(--bad); font-weight:700; }
   .sd-ans .right { color:var(--ok); font-weight:700; }
   .sd-ans .correct-only { color:var(--ok); font-weight:700; }
   .sd-time { font-size:.7rem; color:var(--tx-2); white-space:nowrap; text-align:right; }
   .sd-empty { padding:12px 14px; font-size:.8rem; color:var(--tx-3); font-style:italic; }
-  .ps-expand-btn { font-size:.72rem; border:1px solid #cbd5e1; background:white; border-radius:6px; padding:3px 8px; cursor:pointer; color:#475569; white-space:nowrap; }
+  .ps-expand-btn { font-size:.72rem; border:1px solid var(--line-strong); background:var(--surface); border-radius:6px; padding:3px 8px; cursor:pointer; color:var(--tx-2); white-space:nowrap; }
   .ps-expand-btn:hover { background:var(--surface-2); }
-  .dom-expand-btn { font-size:.7rem; border:1px solid #cbd5e1; background:white; border-radius:5px; padding:2px 7px; cursor:pointer; color:#475569; margin-left:6px; }
+  .dom-expand-btn { font-size:.7rem; border:1px solid var(--line-strong); background:var(--surface); border-radius:5px; padding:2px 7px; cursor:pointer; color:var(--tx-2); margin-left:6px; }
   .dom-expand-btn:hover { background:var(--surface-2); }
   </style>
 </head>
@@ -1385,6 +1461,13 @@
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
     <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a7.8 7.8 0 0 1 0 11"/>
   </symbol>
+  <symbol id="ic-moon" viewBox="0 0 24 24">
+    <path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>
+  </symbol>
+  <symbol id="ic-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4"/>
+    <path d="M12 2.75v2M12 19.25v2M2.75 12h2M19.25 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4"/>
+  </symbol>
   <symbol id="ic-check" viewBox="0 0 24 24">
     <path d="M5 12.5l4.6 4.6L19 7.6"/>
   </symbol>
@@ -1397,8 +1480,6 @@
 </svg>
 
 
-<div class="stars" id="stars"></div>
-
 <!-- ══ SECTION NAV ══ -->
 <nav id="section-nav">
   <button class="section-btn" id="sec-btn-tests" onclick="switchSection('tests')"><svg class="ico" aria-hidden="true"><use href="#ic-practice"></use></svg><span class="sec-label">Practice</span></button>
@@ -1410,6 +1491,7 @@
        PIN, which #81 removed; without this a parent who pressed Back to App
        - which uploading does on its own - could not return. -->
   <button class="section-btn hidden" id="sec-btn-parent" onclick="enterParentMode()"><svg class="ico" aria-hidden="true"><use href="#ic-rl"></use></svg><span class="sec-label">Parent</span></button>
+  <button class="section-btn theme-btn" id="theme-btn" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode" onclick="toggleTheme()"><svg class="ico" aria-hidden="true"><use href="#ic-moon"></use></svg></button>
 </nav>
 
 <!-- ══ SUBJECT TOGGLE ══ -->
@@ -1656,7 +1738,7 @@
 
       <!-- Subject -->
       <div style="margin-bottom:16px;">
-        <div style="display:inline-flex;gap:6px;background:rgba(15,52,96,.08);border-radius:50px;padding:5px;">
+        <div style="display:inline-flex;gap:6px;background:var(--surface-2);border-radius:50px;padding:5px;">
           <button class="subject-btn active" id="test-btn-math2" onclick="setTestSubject('Math')"><svg class="ico" aria-hidden="true"><use href="#ic-math"></use></svg>Math</button>
           <button class="subject-btn" id="test-btn-reading2" onclick="setTestSubject('Reading')"><svg class="ico" aria-hidden="true"><use href="#ic-books"></use></svg>Reading</button>
         </div>
@@ -1735,9 +1817,9 @@
     <div class="q-grid-section">
       <div class="q-grid-label">Tap any question to review it</div>
       <div class="q-grid-legend">
-        <span><span class="legend-dot" style="background:#d1fae5;"></span> Correct</span>
-        <span><span class="legend-dot" style="background:#fef2f2;"></span> Wrong</span>
-        <span><span class="legend-dot" style="background:#f3f4f6;"></span> Skipped</span>
+        <span><span class="legend-dot" style="background:var(--ok-soft);"></span> Correct</span>
+        <span><span class="legend-dot" style="background:var(--bad-soft);"></span> Wrong</span>
+        <span><span class="legend-dot" style="background:var(--surface-3);"></span> Skipped</span>
       </div>
       <div class="q-grid" id="q-grid"></div>
     </div>
@@ -1940,13 +2022,33 @@
 </div>
 
 
-<div id="loading-overlay" style="position:fixed;inset:0;z-index:10000;background:#0a0e2a;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px;">
+<div id="loading-overlay" style="position:fixed;inset:0;z-index:10000;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px;">
   <div style="font-size:2.5rem;">📚</div>
-  <div style="font-size:1.1rem;font-weight:700;color:var(--line);">Loading questions…</div>
-  <div style="width:48px;height:48px;border:4px solid #334155;border-top-color:#6366f1;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+  <div style="font-size:1.1rem;font-weight:700;color:var(--tx-2);">Loading questions…</div>
+  <div style="width:48px;height:48px;border:4px solid var(--line-strong);border-top-color:var(--acc);border-radius:50%;animation:spin 0.8s linear infinite;"></div>
 </div>
 
 <script>
+// ── Light / dark ─────────────────────────────────────────────────────
+// Per device, not per account: the iPad at bedtime and the laptop after
+// school can differ. Light is the default.
+function isDark() { return document.documentElement.dataset.theme === 'ember'; }
+function setTheme(dark) {
+  if (dark) document.documentElement.dataset.theme = 'ember';
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('ask_theme', dark ? 'ember' : 'dew'); } catch (e) { /* private mode: this visit only */ }
+  _syncTheme();
+}
+function toggleTheme() { setTheme(!isDark()); }
+function _syncTheme() {
+  const dark = isDark(), btn = document.getElementById('theme-btn');
+  btn.setAttribute('aria-checked', String(dark));
+  btn.title = dark ? 'Switch to light' : 'Switch to dark';
+  btn.querySelector('use').setAttribute('href', dark ? '#ic-sun' : '#ic-moon');
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#150e28' : '#2f6b4f';
+}
+_syncTheme();
+
 // Renders one sprite icon. Stroke-only and unfilled, so it inherits the
 // current text colour and recolours with its button's state.
 function icoSvg(id, cls = 'ico') {
@@ -2364,7 +2466,7 @@ async function _renderSyncChip() {
       'position:fixed;left:14px;bottom:14px;z-index:9999;display:none;align-items:center;gap:7px;' +
       'padding:7px 13px;border-radius:40px;font:600 .8rem/1 var(--f-body,system-ui);' +
       'border:1px solid var(--line-strong);background:var(--surface);color:var(--tx-2);' +
-      'box-shadow:0 2px 10px rgba(0,0,0,.09);';
+      'box-shadow:var(--sh-2);';
     document.body.appendChild(el);
   }
   const pending = ((await odbAll('outbox')) || []).length;
@@ -4655,7 +4757,7 @@ function _buildReview(answers, allQuestions, scrollToIdx) {
     const verdictText = skipped ? '⏭ Skipped' : correct ? '✓ Correct' : '✗ Wrong';
     const timeHtml = time_ms ? `<span style="font-size:.7rem;color:var(--tx-2);margin-left:auto;">⏱ ${_fmtMs(time_ms)}</span>` : '';
 
-    const cs = CAT_STYLE[q.cat] || {bg:'#eee', fg:'#333'};
+    const cs = CAT_STYLE[q.cat] || {bg:'var(--surface-3)', fg:'var(--tx-2)'};
 
     let optionsHTML = '';
     if (q.type === 'numeric' || q.type === 'spelling') {
@@ -4849,6 +4951,9 @@ async function showWeakPractice() {
 // ── READING SCREEN & STORY MODAL ──────────────────────────────────
 // ── PASSAGE RENDERING HELPER ──────────────────────────────────────────
 function buildPassageHTML(text) {
+  // In a passage with numbered paragraphs, an unnumbered one is an editor's
+  // note and is set apart. With no numbers at all, every paragraph is story.
+  const numbered = /^\s*\d+\s+\S/m.test(text);
   return text.split('\n\n').map(para => {
     para = para.trim();
     if (!para) return '';
@@ -4856,6 +4961,7 @@ function buildPassageHTML(text) {
     if (m) {
       return `<p><span class="para-num">${m[1]}</span>${m[2].replace(/\n/g,' ')}</p>`;
     }
+    if (!numbered) return `<p>${para.replace(/\n/g,' ')}</p>`;
     return `<p style="color:var(--tx-2);font-style:italic;font-size:.85rem;">${para.replace(/\n/g,' ')}</p>`;
   }).join('');
 }
@@ -5500,7 +5606,7 @@ function _renderDomains(attempts) {
   const html = rows.map(({dom,avg,n}) => {
     const def   = allDoms.find(d=>d.id===dom);
     const label = def ? def.label : dom;
-    const color = avg>=80?'#10b981':avg>=60?'#f59e0b':'#ef4444';
+    const color = avg>=80?'var(--ok)':avg>=60?'var(--warn)':'var(--bad)';
     const domEsc = dom.replace(/'/g,"\\'");
     return `<div class="p-bar-row" style="flex-wrap:wrap;">
       <div class="p-bar-name">${label}</div>
@@ -5733,17 +5839,6 @@ async function loadAppData() {
   window.Q_CACHE    = Q_CACHE;
 }
 
-// ── STARS BG ───────────────────────────────────────────────────────
-(function(){
-  const c=document.getElementById('stars');
-  for(let i=0;i<80;i++){
-    const s=document.createElement('div'); s.className='star';
-    const sz=Math.random()*3+1;
-    s.style.cssText=`width:${sz}px;height:${sz}px;top:${Math.random()*100}%;left:${Math.random()*100}%;animation-delay:${Math.random()*3}s;animation-duration:${2+Math.random()*3}s`;
-    c.appendChild(s);
-  }
-})();
-
 // ── INIT ───────────────────────────────────────────────────────────
 async function initApp() {
   const overlay = document.getElementById('loading-overlay');
@@ -5758,8 +5853,8 @@ async function initApp() {
     overlay.innerHTML = `<div style="text-align:center;padding:40px;">
       <div style="font-size:2rem;margin-bottom:16px;">⚠️</div>
       <div style="font-size:1.1rem;font-weight:700;margin-bottom:8px;">Couldn't load questions</div>
-      <div style="font-size:.85rem;color:#94a3b8;margin-bottom:20px;">${e.message}</div>
-      <button onclick="location.reload()" style="background:#6366f1;color:white;border:none;padding:10px 24px;border-radius:8px;font-size:1rem;cursor:pointer;">Retry</button>
+      <div style="font-size:.85rem;color:var(--tx-2);margin-bottom:20px;">${e.message}</div>
+      <button onclick="location.reload()" style="background:var(--acc);color:var(--acc-on);border:none;padding:10px 24px;border-radius:8px;font-size:1rem;cursor:pointer;">Retry</button>
     </div>`;
   }
 }
