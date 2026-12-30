@@ -2168,7 +2168,7 @@ const CAT_STYLE = {
 // ═══════════════════════════════════════════════════════════════════
 //  STORY PASSAGES  (used by ELA questions with passageId field)
 // ═══════════════════════════════════════════════════════════════════
-let PASSAGES   = {};  // populated by loadAppData()
+const PASSAGES = {};  // populated by loadAppData()
 
 // Domain counts for UI (loaded at startup — lightweight, no question content)
 let DOMAIN_COUNTS = {}; // active track's counts: { Math: { All, OA, ... }, Reading: {...} }
@@ -2218,7 +2218,7 @@ async function ensureQuestionsLoaded(subject, domain) {
   const trackFilter = `&track=eq.${activeTrack}`;
   const rows = await _fetchAll(
     `questions?select=subject,domain,category,type,text,options,correct,hint,solution,passage_id,passage,assignment` +
-    `&subject=eq.${encodeURIComponent(subject)}&active=eq.true${gradeFilter}${trackFilter}${domFilter}`,
+    `&subject=eq.${encodeURIComponent(subject)}&active=eq.true${gradeFilter}${trackFilter}${domFilter}&order=id`,
     h
   );
   Q_CACHE[domKey] = rows.map(dbToQ);
@@ -2329,6 +2329,92 @@ function updateStartScreen() {
     b.onclick = () => { practiceQCount = n; updateStartScreen(); };
     btnWrap.appendChild(b);
   });
+}
+
+// ── FRESH STORIES ─────────────────────────────────────────────────────
+// A story is used once, then rests for months. Unread ones come first; the
+// server writes more as they are used (story-generate). Everything here works
+// from data already on the device, so it holds offline too.
+const STORY_REST_DAYS = 120;     // keep in step with story_settings.rest_days
+const _READS_KEY = 'ask_story_reads';
+let STORY_READS = {};            // passage id -> when it was last used (ms)
+try { STORY_READS = JSON.parse(localStorage.getItem(_READS_KEY) || '{}') || {}; } catch (e) {}
+
+function _mergeReads(rows) {
+  for (const r of rows || []) {
+    const t = Date.parse(r.read_at);
+    if (t > (STORY_READS[r.passage_id] || 0)) STORY_READS[r.passage_id] = t;
+  }
+}
+function storyResting(id, now = Date.now()) {
+  return !!STORY_READS[id] && now - STORY_READS[id] < STORY_REST_DAYS * 864e5;
+}
+
+function _shuffled(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+// Put a pool in the order it will be asked. A story's questions stay together,
+// with a few short questions between stories. Resting stories are left out
+// unless there is nothing else, and then the one read longest ago is first.
+function arrangeQuestions(pool, now = Date.now()) {
+  const groups = {}, short = [];
+  pool.forEach(q => q.passageId ? (groups[q.passageId] = groups[q.passageId] || []).push(q) : short.push(q));
+  const ids = _shuffled(Object.keys(groups));
+  const byAge = (a, b) => (STORY_READS[a] || 0) - (STORY_READS[b] || 0);   // never read first
+  const ready = ids.filter(id => !storyResting(id, now)).sort(byAge);
+  const order = ready.length ? ready : ids.sort(byAge);
+  const rest = _shuffled(short), out = [];
+  order.forEach(id => out.push(...groups[id], ...rest.splice(0, 4)));
+  return out.concat(rest);
+}
+
+// Used as soon as one question about it is answered: by then he has read it.
+function markStoryRead(q) {
+  if (!q.passageId || !currentAttemptId) return;
+  if (Date.now() - (STORY_READS[q.passageId] || 0) < 12 * 36e5) return;   // same sitting
+  STORY_READS[q.passageId] = Date.now();
+  try { localStorage.setItem(_READS_KEY, JSON.stringify(STORY_READS)); } catch (e) {}
+  fetch(`${SUPABASE_URL}/rest/v1/story_reads`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}`, 'Prefer': 'return=minimal' },
+    body: JSON.stringify({ id: crypto.randomUUID(), student: 'Jaden', passage_id: q.passageId, read_at: new Date().toISOString() }),
+  }).catch(() => {}).then(topUpStories);
+}
+
+// Ask the server to write another if it is due. It decides; asking is free.
+function topUpStories() {
+  if (navigator.onLine === false || window.top !== window) return;   // the test page runs the app in a frame
+  fetch(`${SUPABASE_URL}/functions/v1/story-generate`, { method: 'POST' }).catch(() => {});
+}
+
+function newStoryCount(domain = 'All') {
+  const kind = { RL: 'story', RI: 'article' }[domain];
+  if (domain !== 'All' && !kind) return 0;
+  return Object.entries(PASSAGES).filter(([id, p]) =>
+    p.generated && p.grade === studentGrade && (!kind || p.kind === kind) && !STORY_READS[id]).length;
+}
+
+function _setPassages(rows) {
+  Object.keys(PASSAGES).forEach(k => delete PASSAGES[k]);   // in place: others hold this object
+  for (const p of rows) PASSAGES[p.id] = { title: p.title, byline: p.byline || '', text: p.body,
+                                           grade: p.grade, kind: p.kind, generated: p.generated };
+}
+const _PASSAGE_PATH = 'passages?select=id,title,byline,body,grade,kind,generated';
+
+// Stories written since the app was opened. Left open for days, it would
+// otherwise run out while new ones sat on the server.
+let _readingAt = Date.now();
+async function refreshReading() {
+  if (navigator.onLine === false || Date.now() - _readingAt < 30 * 60e3) return;
+  try {
+    const h = { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` };
+    _setPassages(await _fetchAll(_PASSAGE_PATH + '&order=id', h));
+    Object.keys(Q_CACHE).filter(k => k.startsWith('test_prep_Reading')).forEach(k => delete Q_CACHE[k]);
+    _readingAt = Date.now();
+  } catch (e) { /* keep what is already loaded */ }
 }
 
 function filteredQuestions() {
@@ -2574,7 +2660,7 @@ function startOffline() {
   _renderSyncChip();
   syncOutbox();
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1200));
-  idle(() => prewarmOffline());
+  idle(() => { prewarmOffline(); topUpStories(); });
 }
 
 let testMode        = false;
@@ -2726,6 +2812,9 @@ function renderPracticeScreen() {
   const d = doms.find(x => x.id === practiceDomain);
   document.getElementById('practice-summary').innerHTML =
     `<b>${practiceSubject}</b> &middot; <b>${d && d.id !== 'All' ? d.label : 'Everything'}</b> &middot; <b>${practiceMinutes} minutes</b>`;
+  const fresh = practiceSubject === 'Reading' ? newStoryCount(practiceDomain) : 0;
+  if (fresh) document.getElementById('practice-summary').innerHTML +=
+    ` &middot; <b>${fresh}</b> new ${fresh === 1 ? 'story' : 'stories'} ready`;
 }
 
 async function startTimedPractice() {
@@ -2739,12 +2828,12 @@ async function startTimedPractice() {
   lastSession = { subject: practiceSubject, domain: practiceDomain, minutes: practiceMinutes,
                   week: practiceSubject === 'Spelling' ? practiceWeek : null };
 
+  if (activeSubject === 'Reading') await refreshReading();
   await ensureQuestionsLoaded(activeSubject, activeDomain);
   buildNav();
-  const pool = filteredQuestions().slice();
+  const pool = filteredQuestions();
   if (!pool.length) return;
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  questions = pool;
+  questions = arrangeQuestions(pool);
 
   currentQ = 0; score = 0; streak = 0; bestStreak = 0; practiceAnswers = [];
   shownPassages = new Set();
@@ -3364,39 +3453,10 @@ function show(id) {
 async function startGame(shuffle = true) {
   await ensureQuestionsLoaded(activeSubject, activeDomain);
   questions = filteredQuestions();
-  // Apply question count limit (always shuffle first so count picks a random subset)
-  if (practiceQCount > 0 && practiceQCount < questions.length) {
-    // Shuffle full pool first, then slice — ensures a fresh random subset each time
-    for (let i=questions.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[questions[i],questions[j]]=[questions[j],questions[i]];}
-    questions = questions.slice(0, practiceQCount);
-    shuffle = false; // already shuffled above
-  }
+  // A worksheet keeps its printed order (shuffle = false).
+  if (shuffle) questions = arrangeQuestions(questions);
+  if (practiceQCount > 0) questions = questions.slice(0, practiceQCount);
   shownPassages = new Set();
-  // Group passage questions together (keep passage order coherent)
-  const passageGroups = {};
-  const standalone = [];
-  questions.forEach(q => {
-    if (q.passageId) {
-      if (!passageGroups[q.passageId]) passageGroups[q.passageId] = [];
-      passageGroups[q.passageId].push(q);
-    } else { standalone.push(q); }
-  });
-  const passageIds = Object.keys(passageGroups);
-  if (shuffle) {
-    // shuffle passage groups order and standalone
-    for (let i=passageIds.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[passageIds[i],passageIds[j]]=[passageIds[j],passageIds[i]];}
-    for (let i=standalone.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[standalone[i],standalone[j]]=[standalone[j],standalone[i]];}
-  }
-  if (passageIds.length > 0) {
-    questions = [];
-    passageIds.forEach(pid => questions.push(...passageGroups[pid]));
-    questions.push(...standalone);
-  } else if (shuffle) {
-    for (let i=questions.length-1;i>0;i--) {
-      const j=Math.floor(Math.random()*(i+1));
-      [questions[i],questions[j]]=[questions[j],questions[i]];
-    }
-  }
   currentQ=0; score=0; streak=0; bestStreak=0; practiceAnswers=[];
   const _d = currentDomains().find(x=>x.id===activeDomain);
   await createAttempt(activeSubject, 'practice', _d ? _d.label : activeDomain);
@@ -3635,6 +3695,7 @@ function _commitAnswer(q, ok) {
   const seen = { ...q, options: q.options && [...q.options] };
   (testMode ? testAnswers : practiceAnswers).push({ q: seen, correct: ok, time_ms });
   saveOneQuestionAttempt(q, ok, time_ms);
+  markStoryRead(q);
   document.getElementById('scratch-input').disabled = true;
   document.getElementById('keypad').classList.add('off');
   // A test shows nothing about right or wrong until the end.
@@ -4322,7 +4383,7 @@ function nextQuestion() {
   if(currentQ>=questions.length) {
     if (timedSession) {
       // Fill the time: reshuffle and go round again.
-      for (let i=questions.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[questions[i],questions[j]]=[questions[j],questions[i]];}
+      questions = arrangeQuestions(questions);
       currentQ = 0;
       renderQuestion();
     }
@@ -4476,13 +4537,12 @@ async function startTest() {
 
   // Set subject context and ensure questions are loaded for this subject
   activeSubject = testSubject;
+  if (testSubject === 'Reading') await refreshReading();
   await ensureQuestionsLoaded(testSubject, 'All');
   buildNav();
 
   // Pick all questions for the subject and shuffle
-  const allQ = currentQuestions().slice();
-  for (let i=allQ.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[allQ[i],allQ[j]]=[allQ[j],allQ[i]];}
-  questions = allQ.slice(0, Math.min(qCount, allQ.length));
+  questions = arrangeQuestions(currentQuestions()).slice(0, qCount);
 
   // In test mode all passages are treated as already shown
   shownPassages = new Set(Object.keys(PASSAGES));
@@ -6016,23 +6076,24 @@ async function loadAppData() {
   const h = { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` };
 
   // Fetch everything except question content (counts only — tiny payload)
-  const [passRes, lessonRes, cfgRes] = await Promise.all([
-    fetch(`${SUPABASE_URL}/rest/v1/passages?select=id,title,byline,body`, { headers: h }),
+  const [passages, reads, lessonRes, cfgRes] = await Promise.all([
+    _fetchAll(_PASSAGE_PATH + '&order=id', h),
+    // Not knowing what he has read is no reason to stop the app opening.
+    _fetchAll('story_reads?select=passage_id,read_at&student=eq.Jaden&order=read_at', h).catch(() => []),
     fetch(`${SUPABASE_URL}/rest/v1/lesson_map?select=category,label,youtube_id,youtube_ids,ka_url`, { headers: h }),
     fetch(`${SUPABASE_URL}/rest/v1/app_config?select=key,value`, { headers: h }),
   ]);
 
-  if (!passRes.ok || !lessonRes.ok || !cfgRes.ok) {
+  if (!lessonRes.ok || !cfgRes.ok) {
     throw new Error('Failed to load app data from Supabase');
   }
 
-  const [dbPass, dbLesson, dbCfg] = await Promise.all([
-    passRes.json(), lessonRes.json(), cfgRes.json()
+  const [dbLesson, dbCfg] = await Promise.all([
+    lessonRes.json(), cfgRes.json()
   ]);
 
-  // Passages: { id → { title, byline, text } }
-  PASSAGES = {};
-  for (const p of dbPass) PASSAGES[p.id] = { title: p.title, byline: p.byline || '', text: p.body };
+  _setPassages(passages);
+  _mergeReads(reads);
 
   // Lesson map: { category → { label, yt, ytIds, ka } }
   LESSON_MAP = {};
@@ -6052,6 +6113,7 @@ async function loadAppData() {
   // Expose for tests
   window._mcapData  = { PASSAGES, LESSON_MAP, PIN_CORRECT, DOMAIN_COUNTS, studentGrade,
                         SPELLING_DOMAINS, domainsFor, endPraise, PRAISE_TIERS, _normSpelling, _editDistance, gradeNumeric, gradeAnswer, parseAnswer, scratchHTML, _solutionText,
+                        arrangeQuestions, storyResting, newStoryCount, _mergeReads,
                         spellingParts, letterMarks, spellingSentence,
                         // offline layer (#75) - exported so the suite can drive it
                         _isDbUrl, _permanent, syncOutbox, odbAll, odbPut, odbDel, _rawFetch,
