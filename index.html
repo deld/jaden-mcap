@@ -676,10 +676,52 @@
     .speak-btn .ico { width:1.15em; height:1.15em; }
 
     /* ── NUMERIC ── */
-    .numeric-wrap { display:flex; gap:10px; align-items:center; margin-top:6px; }
+    .numeric-wrap { display:flex; flex-direction:column; gap:10px; align-items:center; margin-top:6px; }
+    .keypad { display:grid; grid-template-columns:repeat(5, 1fr); gap:7px; width:100%; max-width:330px; }
+    .keypad button {
+      min-height:46px; border:1.5px solid var(--line-strong); border-radius:var(--r1);
+      background:var(--surface); color:var(--tx); cursor:pointer; touch-action:manipulation;
+      font-family:var(--f-num); font-size:1.12rem; font-weight:600;
+      transition:background .12s, border-color .12s;
+    }
+    .keypad button:hover { background:var(--acc-soft); border-color:var(--acc); }
+    .keypad button:active { background:var(--surface-3); }
+    .keypad .kp-sym { background:var(--surface-2); color:var(--acc); }
+    .keypad .kp-wide { grid-column:span 2; font-family:var(--f-body); font-size:.85rem; color:var(--tx-2); }
+    .keypad.off { opacity:.45; pointer-events:none; }
+    .num-help { font-size:.84rem; color:var(--warn); font-weight:600; text-align:center; }
+
+    /* Wide enough: keypad and scratchpad side by side, so Submit stays in view. */
+    @media (min-width:720px) {
+      .work-row.split { display:grid; grid-template-columns:300px 1fr; gap:22px; align-items:start; }
+      .work-row.split .scratch { margin-top:6px; }
+      .work-row.split #scratch-input { min-height:206px; }
+      #question-screen.has-passage .work-row.split { display:block; }
+    }
+
+    /* ── SCRATCHPAD ── */
+    .scratch { margin-top:14px; }
+    .scratch-toggle {
+      display:inline-flex; align-items:center; gap:7px; padding:6px 13px;
+      background:transparent; border:1px dashed var(--line-strong); border-radius:20px;
+      color:var(--tx-2); font-family:var(--f-body); font-size:.82rem; font-weight:700; cursor:pointer;
+    }
+    .scratch-toggle:hover, .scratch-toggle[aria-expanded="true"] { color:var(--acc); border-color:var(--acc-line); }
+    #scratch-input {
+      display:block; width:100%; margin-top:8px; padding:12px 14px; resize:vertical; min-height:110px;
+      border:1.5px solid var(--line-strong); border-radius:var(--r1); outline:none;
+      background:var(--surface-2); color:var(--tx);
+      font-family:var(--f-num); font-size:1rem; line-height:1.65;
+    }
+    #scratch-input:focus { border-color:var(--acc); box-shadow:0 0 0 3px var(--acc-soft); }
+    .scratch-saved { margin-top:8px; padding:9px 12px; border-left:3px solid var(--line-strong); background:var(--surface-2);
+      border-radius:0 var(--r1) var(--r1) 0; font-size:.82rem; color:var(--tx-2); }
+    .scratch-saved b { display:block; font-size:.68rem; letter-spacing:.05em; text-transform:uppercase; margin-bottom:3px; }
+    .scratch-saved pre { font-family:var(--f-num); white-space:pre-wrap; overflow-wrap:anywhere; color:var(--tx); margin:0; }
+    .sd-row .scratch-saved { grid-column:2 / -1; margin-top:2px; }
     .numeric-input {
       padding:12px 14px; font-size:1.4rem; border:2px solid var(--line-strong);
-      border-radius:var(--r1); width:126px; text-align:center; font-weight:600;
+      border-radius:var(--r1); width:100%; max-width:330px; text-align:center; font-weight:600;
       color:var(--tx); background:var(--surface); outline:none;
       font-family:var(--f-num); font-variant-numeric:tabular-nums;
       transition:border-color .15s, background .15s, box-shadow .15s;
@@ -698,6 +740,7 @@
     .feedback.correct-fb { background:var(--ok-soft);  border:1.5px solid var(--ok);  color:var(--ok);  }
     .feedback.wrong-fb   { background:var(--bad-soft); border:1.5px solid var(--bad); color:var(--bad); }
     .fb-icon   { font-size:1.15rem; margin-right:6px; }
+    .form-note { color:var(--tx); font-weight:600; margin-top:6px; }
     .hint-text { color:var(--tx-2); font-weight:400; margin-top:6px; font-size:.86rem; line-height:1.6; }
 
     /* ── BAR CHART ── */
@@ -1461,6 +1504,10 @@
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
     <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a7.8 7.8 0 0 1 0 11"/>
   </symbol>
+  <symbol id="ic-pencil" viewBox="0 0 24 24">
+    <path d="M4.5 19.5l1-4.2L16.2 4.6a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.7 18.5z"/>
+    <path d="M14.2 6.6l3.2 3.2"/>
+  </symbol>
   <symbol id="ic-moon" viewBox="0 0 24 24">
     <path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>
   </symbol>
@@ -1581,8 +1628,20 @@
         <div class="q-note hidden" id="q-note"></div>
         <div id="chart-area"></div>
         <div class="options" id="options-area"></div>
+        <div class="work-row" id="work-row">
         <div class="numeric-wrap hidden" id="numeric-area">
-          <input class="numeric-input" id="numeric-input" type="number" placeholder="?" autocomplete="off">
+          <input class="numeric-input" id="numeric-input" type="text" placeholder="?" autocomplete="off"
+                 autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" aria-label="Your answer">
+          <div class="keypad" id="keypad" role="group" aria-label="Number keys"></div>
+          <div class="num-help hidden" id="num-help" role="status"></div>
+        </div>
+        <div class="scratch" id="scratch-area">
+          <button type="button" class="scratch-toggle" id="scratch-toggle" aria-expanded="false" aria-controls="scratch-body" onclick="toggleScratch()"><svg class="ico" aria-hidden="true"><use href="#ic-pencil"></use></svg>Scratchpad</button>
+          <div class="hidden" id="scratch-body">
+            <textarea id="scratch-input" maxlength="2000" rows="6" placeholder="Work it out here. This is saved with your answer, but not graded."
+                      autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Scratchpad"></textarea>
+          </div>
+        </div>
         </div>
         <div class="spelling-area hidden" id="spelling-area">
           <button type="button" class="btn btn-ghost speak-btn" id="speak-btn" onclick="speakCurrentWord()">
@@ -3464,6 +3523,7 @@ function renderQuestion() {
   const fb=document.getElementById('feedback');
   fb.className='feedback'; fb.innerHTML='';
   _setAction('submit');
+  _resetScratch(q);
 
   const oa=document.getElementById('options-area');
   const na=document.getElementById('numeric-area');
@@ -3482,7 +3542,8 @@ function renderQuestion() {
     setTimeout(()=>{ si.focus(); speakCurrentWord(); }, 120);
   } else if (q.type==='numeric') {
     na.classList.remove('hidden');
-    ni.oninput = _syncSubmit;
+    ni.oninput = () => { _numHelp(''); _syncSubmit(); };
+    _renderKeypad();
     setTimeout(()=>ni.focus(),50);
   } else {
     q.options.forEach((opt,i)=>{
@@ -3568,8 +3629,14 @@ document.addEventListener('keydown', e => {
 function _commitAnswer(q, ok) {
   answered = true;
   const time_ms = questionStartTime ? Date.now() - questionStartTime : null;
-  (testMode ? testAnswers : practiceAnswers).push({ q, correct: ok, time_ms });
+  q._scratch = document.getElementById('scratch-input').value.trim();
+  // A copy, because a timed session goes round the same questions again and
+  // the second answer would overwrite the first one in the review.
+  const seen = { ...q, options: q.options && [...q.options] };
+  (testMode ? testAnswers : practiceAnswers).push({ q: seen, correct: ok, time_ms });
   saveOneQuestionAttempt(q, ok, time_ms);
+  document.getElementById('scratch-input').disabled = true;
+  document.getElementById('keypad').classList.add('off');
   // A test shows nothing about right or wrong until the end.
   if (!testMode) { updateScore(ok); showFeedback(ok, q); }
   _setAction('next');
@@ -3581,7 +3648,7 @@ function checkChoice() {
   const ok = q.type==='multi'
     ? selected.size===cs.size && [...selected].every(l=>cs.has(l))
     : cs.has([...selected][0]);
-  q._chosen = new Set(selected);
+  q._chosen = [...selected];
   document.querySelectorAll('#options-area .option').forEach(o=>{
     o.classList.add('disabled');
     if (testMode) return;
@@ -4067,25 +4134,161 @@ function checkSpelling() {
   _commitAnswer(q, ok);
 }
 
-// Compare as numbers. `correct` is jsonb and has arrived as a string before
-// (75 questions in Sept 2026); a strict === against a string marked every
-// right answer wrong. Number() makes the stored type irrelevant.
-function gradeNumeric(typed, correct) {
-  const a = Number(typed), b = Number(correct);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
-  return Math.abs(a - b) < 1e-9;
+// ── Typed answers: numbers, fractions, times, money, percents ────────
+// `correct` is a number (42, 0.7) or, when the form matters, a string:
+// "3:00", "3/4", "2 3/5", "$7.75", "25%".
+const _gcd = (a, b) => b ? _gcd(b, a % b) : Math.abs(a);
+
+/** What was typed, or null if it is not something we can read. */
+function parseAnswer(raw) {
+  let t = String(raw ?? '').trim().toLowerCase().replace(/[\u2044\u2215]/g, '/').replace(/[\u2212\u2013]/g, '-').replace(/\s+/g, ' ');
+  let m = t.match(/^(\d{1,2}):([0-5]\d) ?(?:([ap])\.?m?\.?)?$/);
+  if (m) {
+    const h = Number(m[1]);
+    return h > 23 ? null : { kind: 'time', h, m: Number(m[2]), half: m[3] || '' };
+  }
+  let unit = '';
+  if (/^-? ?\$/.test(t)) { unit = '$'; t = t.replace(/\$ ?/, ''); }
+  else if (/ ?%$/.test(t)) { unit = '%'; t = t.replace(/ ?%$/, ''); }
+  t = t.replace(/^- /, '-');
+  // Commas only where they separate thousands; "3,5" is not a number here.
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  if (/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return { kind: 'number', unit, value: Number(t) };
+  // "2 3/5", or "2-3/5" for anyone who writes the gap as a dash.
+  m = t.match(/^(-?)(?:(\d+)[ -])?(\d+) ?\/ ?(\d+)$/);
+  if (!m || Number(m[4]) === 0) return null;
+  const whole = m[2] === undefined ? null : Number(m[2]), n = Number(m[3]), d = Number(m[4]);
+  return { kind: 'fraction', unit, whole, n, d, value: (m[1] ? -1 : 1) * ((whole || 0) + n / d) };
+}
+
+/**
+ * Grade a typed answer. { ok, why } - `why` is set when the value is right but
+ * the form is not. That still counts as wrong, because the teacher marks it
+ * wrong, but the feedback has to say the maths was right.
+ */
+function gradeAnswer(typed, correct) {
+  const a = parseAnswer(typed), c = parseAnswer(correct);
+  if (!a || !c) return { ok: false, why: '' };
+  if (c.kind === 'time') {
+    if (a.kind === 'time') return { ok: a.h === c.h && a.m === c.m && (!a.half || !c.half || a.half === c.half), why: '' };
+    return { ok: false, why: a.kind === 'number' && c.m === 0 && a.value === c.h ? 'time' : '' };
+  }
+  if (a.kind === 'time') return { ok: false, why: '' };
+  const same = (x, y) => Math.abs(x - y) < 1e-9;
+  if (!same(a.value, c.value)) {
+    return { ok: false, why: c.unit === '%' && !a.unit && same(a.value * 100, c.value) ? 'percent' : '' };
+  }
+  if ((a.unit === '%') !== (c.unit === '%') && a.kind === 'fraction') return { ok: false, why: '' };
+  if (c.kind === 'number') {
+    // A whole number or decimal is wanted. 6/2 is not finished; 1/2 for 0.5 is another form.
+    if (a.kind === 'number') return { ok: true, why: '' };
+    return { ok: false, why: Number.isInteger(c.value) ? 'simplest' : 'decimal' };
+  }
+  if (a.kind === 'number') return { ok: false, why: 'fraction' };
+  if ((a.whole || null) === (c.whole || null) && a.n === c.n && a.d === c.d) return { ok: true, why: '' };
+  const simplest = _gcd(c.n, c.d) === 1;
+  if (!simplest) return { ok: false, why: 'form' };
+  if (!c.whole && a.whole) return { ok: false, why: 'improper' };
+  if (c.whole && !a.whole && _gcd(a.n, a.d) === 1) return { ok: false, why: 'mixed' };
+  return { ok: false, why: 'simplest' };
+}
+function gradeNumeric(typed, correct) { return gradeAnswer(typed, correct).ok; }
+
+const FORM_NOTES = {
+  simplest: "Your math was right! It's marked wrong because it isn't in simplest form, and that's how your teacher wants it.",
+  mixed:    "Your math was right! It's marked wrong because your teacher wants a mixed number here.",
+  improper: "Your math was right! It's marked wrong because this one asks for a single fraction, not a mixed number.",
+  fraction: "Your math was right! It's marked wrong because this one asks for a fraction.",
+  decimal:  "Your math was right! It's marked wrong because this one asks for a decimal.",
+  form:     "That's an equal amount! It's marked wrong because the question asks for a different form.",
+  percent:  "Your math was right! It's marked wrong because this one asks for a percent.",
+  time:     "Right hour! It's marked wrong because a clock time needs its minutes too.",
+};
+
+function _numHelp(msg) {
+  const el = document.getElementById('num-help');
+  el.textContent = msg; el.classList.toggle('hidden', !msg);
 }
 
 function checkNumeric() {
   const q=questions[currentQ];
   const ni=document.getElementById('numeric-input');
-  const val=parseFloat(ni.value);
-  if(isNaN(val)) return;
-  const ok = gradeNumeric(val, q.correct);
+  const val=ni.value.trim().replace(/\s+/g,' ');
+  if(!val) return;
+  // A slip like "3:" or "1//2" is a typo, not an answer.
+  if(!parseAnswer(val)) { _numHelp("I can't read that. Try something like 12, 3/4, 2 1/2, 3:00 or $4.50."); return; }
+  const g = gradeAnswer(val, q.correct);
   q._yourAnswer = val;
-  if (!testMode) ni.className='numeric-input '+(ok?'correct':'wrong');
+  q._why = g.why;
+  if (!testMode) ni.className='numeric-input '+(g.ok?'correct':'wrong');
   ni.disabled=true;
-  _commitAnswer(q, ok);
+  _commitAnswer(q, g.ok);
+}
+
+// ── On-screen keypad ─────────────────────────────────────────────────
+// On a touch screen it stands in for the system keyboard, which hides the
+// question and buries ":" and "/" two layers down. It types into the
+// scratchpad instead when that is where the cursor is.
+const _KEYS = ['7','8','9',':','/', '4','5','6','.','-', '1','2','3','$','%', '0'];
+const _touch = () => matchMedia('(pointer: coarse)').matches;
+function _renderKeypad() {
+  const kp = document.getElementById('keypad');
+  kp.classList.remove('off');
+  document.getElementById('numeric-input').inputMode = _touch() ? 'none' : 'text';
+  _numHelp('');
+  if (kp.childElementCount) return;
+  const key = (k, label, cls = '', aria = '') => `<button type="button" data-k="${k}" class="${cls}"${aria ? ` aria-label="${aria}"` : ''}>${label}</button>`;
+  kp.innerHTML = _KEYS.map(k => key(k, k, /\d/.test(k) ? '' : 'kp-sym')).join('')
+    + key(' ', 'space', 'kp-wide') + key('back', '⌫', 'kp-wide', 'Delete');
+  // Keep the cursor where it is: pressing a key must not blur the box.
+  kp.addEventListener('pointerdown', e => e.preventDefault());
+  kp.addEventListener('mousedown', e => e.preventDefault());
+  kp.addEventListener('click', e => { const b = e.target.closest('button'); if (b) _typeKey(b.dataset.k); });
+}
+function _typeKey(k) {
+  const sc = document.getElementById('scratch-input'), ni = document.getElementById('numeric-input');
+  const el = document.activeElement === sc ? sc : ni;
+  if (el.disabled) return;
+  const from = el.selectionStart ?? el.value.length, to = el.selectionEnd ?? from;
+  if (k === 'back') el.setRangeText('', from === to ? Math.max(0, from - 1) : from, to, 'end');
+  else if (el.value.length - (to - from) < el.maxLength) el.setRangeText(k, from, to, 'end');
+  if (document.activeElement !== el) el.focus({ preventScroll: true });
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// ── Scratchpad ───────────────────────────────────────────────────────
+// One per question. Saved with the answer for him and a parent to look back
+// at; never graded. Open by default for maths, and it remembers being
+// opened or closed.
+function _scratchOpen(q) {
+  let pref = null;
+  try { pref = localStorage.getItem('ask_scratch'); } catch (e) {}
+  return pref ? pref === 'open' : MATH_DOMAINS.some(d => d.id === q.domain);
+}
+function _showScratch(open) {
+  document.getElementById('scratch-body').classList.toggle('hidden', !open);
+  document.getElementById('scratch-toggle').setAttribute('aria-expanded', String(open));
+}
+function toggleScratch() {
+  const open = document.getElementById('scratch-body').classList.contains('hidden');
+  _showScratch(open);
+  try { localStorage.setItem('ask_scratch', open ? 'open' : 'closed'); } catch (e) {}
+  if (open) document.getElementById('scratch-input').focus();
+}
+function _resetScratch(q) {
+  const el = document.getElementById('scratch-input');
+  el.value = ''; el.disabled = false;
+  q._scratch = '';
+  // Kept live so a question left unsubmitted still shows its work in review.
+  el.oninput = () => { q._scratch = el.value.trim(); };
+  // Copying the word down before spelling it would defeat the exercise.
+  document.getElementById('scratch-area').classList.toggle('hidden', q.type === 'spelling');
+  document.getElementById('work-row').classList.toggle('split', q.type === 'numeric');
+  _showScratch(_scratchOpen(q));
+}
+/** Saved work, as shown in review and in the Parent Dashboard. */
+function scratchHTML(text) {
+  return text ? `<div class="scratch-saved"><b>Scratch work</b><pre>${_esc(text)}</pre></div>` : '';
 }
 
 function updateScore(ok) {
@@ -4103,12 +4306,12 @@ const WRONG_MSGS  =['Almost! Here\'s the trick:','Not quite — let\'s learn thi
 
 function showFeedback(ok,q) {
   const fb=document.getElementById('feedback');
-  const msg=ok?CORRECT_MSGS[Math.floor(Math.random()*CORRECT_MSGS.length)]:WRONG_MSGS[Math.floor(Math.random()*WRONG_MSGS.length)];
+  const msg=!ok && q._why ? 'So close!' : ok?CORRECT_MSGS[Math.floor(Math.random()*CORRECT_MSGS.length)]:WRONG_MSGS[Math.floor(Math.random()*WRONG_MSGS.length)];
   const correctLabel = q.type==='numeric' ? `Answer: <strong>${q.correct}</strong>`
     : q.type==='spelling' ? `${q._closeMiss ? 'So close - one letter off. ' : ''}Spelling: <strong>${q.correct}</strong>`
     : `Correct: <strong>${q.correct.join(', ')}</strong>`;
   fb.className=`feedback show ${ok?'correct-fb':'wrong-fb'}`;
-  fb.innerHTML=`<span class="fb-icon">${ok?'✅':'❌'}</span> ${msg}${!ok?`<br>${correctLabel}`:''}<div class="hint-text">💡 ${q.hint}</div>`;
+  fb.innerHTML=`<span class="fb-icon">${ok?'✅':'❌'}</span> ${msg}${!ok?`<br>${correctLabel}`:''}${!ok && q._why ? `<div class="form-note">${FORM_NOTES[q._why]}</div>` : ''}${q.hint ? `<div class="hint-text">💡 ${q.hint}</div>` : ''}`;
   if(ok) launchConfetti();
   requestAnimationFrame(()=>fb.scrollIntoView({ block:'nearest', behavior:'smooth' }));
 }
@@ -4520,6 +4723,7 @@ function saveOneQuestionAttempt(q, correct, time_ms) {
       question_text: q.text || null,
       your_answer: yourAnswer || null, correct_answer: correctAnswer || null,
       correct, time_ms,
+      ...(q._scratch ? { scratch: q._scratch.slice(0, 2000) } : {}),
     }),
   }).catch(() => {});
 
@@ -4621,6 +4825,11 @@ function reviewHistoryAttempt(btn) {
 }
 
 // ── WRONG QUESTION BANK (Supabase) ────────────────────────────────────
+/** A question without this session's leftovers (picks, scratch work, shuffle). */
+function _bareQuestion(q) {
+  return Object.fromEntries(Object.entries(q).filter(([k]) => !k.startsWith('_')));
+}
+
 async function saveWrongAnswers(wrongQs) {
   if (!wrongQs.length) return;
   const rows = wrongQs.map(q => ({
@@ -4628,7 +4837,7 @@ async function saveWrongAnswers(wrongQs) {
     subject: activeSubject,
     grade: studentGrade,
     question_text: q.text,
-    question_json: q,
+    question_json: _bareQuestion(q),
   }));
   try {
     await fetch(
@@ -4717,6 +4926,14 @@ function showPracticeReview() {
   _buildReview(practiceAnswers, practiceAnswers.map(a=>a.q), undefined);
 }
 
+// Worked solutions end "Answer: B (...)", but options are shuffled every time,
+// so the letter is usually wrong by now. Say the answer itself.
+function _solutionText(q) {
+  if (q.type !== 'single' || !Array.isArray(q.correct) || !q.options) return q.solution;
+  const right = q.options['ABCDEFGHIJ'.indexOf(q.correct[0])];
+  return right === undefined ? q.solution : q.solution.replace(/Answer: \(?[A-J]\)?(?: \(.*\))?\.?\s*$/, () => `Answer: ${right}`);
+}
+
 function _buildReview(answers, allQuestions, scrollToIdx) {
   const L = 'ABCDEFGHIJ';
   const wrongQs = answers.filter(a => !a.correct).map(a => a.q);
@@ -4767,17 +4984,18 @@ function _buildReview(answers, allQuestions, scrollToIdx) {
         <div class="review-options">
           <div class="review-opt ${skipped ? '' : correctCls}">
             <div class="ro-letter">=</div>
-            Your answer: <strong>${yourAns}</strong>
+            Your answer: <strong>${_esc(String(yourAns))}</strong>
             ${!correct ? ` &nbsp;·&nbsp; Correct: <strong>${Array.isArray(q.correct) ? q.correct[0] : q.correct}</strong>` : ''}
           </div>
         </div>`;
     } else if (q.options) {
       optionsHTML = '<div class="review-options">';
-      const yourChosen = skipped ? new Set() : (q._chosen || new Set());
+      // Sessions saved before Dec 2026 stored the pick as an empty object.
+      const yourChosen = new Set(skipped || !(Array.isArray(q._chosen) || q._chosen instanceof Set) ? [] : q._chosen);
       const correctSet = new Set(Array.isArray(q.correct) ? q.correct : [q.correct]);
       q.options.forEach((opt, i) => {
         const letter = L[i];
-        const wasChosen = yourChosen.has ? yourChosen.has(letter) : yourChosen === letter;
+        const wasChosen = yourChosen.has(letter);
         const isCorrect = correctSet.has(letter);
         let cls = '';
         if (wasChosen && !isCorrect) cls = 'ro-chosen-wrong';
@@ -4793,6 +5011,7 @@ function _buildReview(answers, allQuestions, scrollToIdx) {
 
     const hintHTML = q.hint && !correct
       ? `<div class="review-hint">💡 ${q.hint}</div>` : '';
+    const noteHTML = !correct && !skipped && FORM_NOTES[q._why] ? `<div class="form-note" style="font-size:.86rem">${FORM_NOTES[q._why]}</div>` : '';
 
     const solutionId = `sol-${idx}`;
     const solutionHTML = q.solution
@@ -4800,7 +5019,7 @@ function _buildReview(answers, allQuestions, scrollToIdx) {
            <button class="review-solution-toggle" onclick="toggleSolution('${solutionId}')">
              <span id="${solutionId}-arrow">▶</span> How to solve it
            </button>
-           <div class="review-solution-body" id="${solutionId}">${q.solution.replace(/\n/g,'<br>')}</div>
+           <div class="review-solution-body" id="${solutionId}">${_solutionText(q).replace(/\n/g,'<br>')}</div>
          </div>` : '';
 
     const watchHTML = !correct && LESSON_MAP[q.cat]
@@ -4816,6 +5035,8 @@ function _buildReview(answers, allQuestions, scrollToIdx) {
       </div>
       <div class="review-q-text">${q.text.replace(/\n/g,'<br>')}</div>
       ${optionsHTML}
+      ${noteHTML}
+      ${scratchHTML(q._scratch)}
       ${hintHTML}
       ${solutionHTML}
       ${watchHTML}`;
@@ -5677,7 +5898,7 @@ function _renderDrillRows(rows, panel) {
     if (r.correct) {
       ansHtml = `<span class="correct-only">✓ ${r.correct_answer||''}</span>`;
     } else {
-      ansHtml = `<span class="yours">✗ ${r.your_answer||'—'}</span>`
+      ansHtml = `<span class="yours">✗ ${_esc(r.your_answer||'—')}</span>`
               + (r.correct_answer ? ` → <span class="right">${r.correct_answer}</span>` : '');
     }
     const timeStr = r.time_ms ? _fmtMs(r.time_ms) : '—';
@@ -5687,6 +5908,7 @@ function _renderDrillRows(rows, panel) {
       <div class="sd-q">${truncQ}${cat ? '<br>'+cat : ''}</div>
       <div class="sd-ans">${ansHtml}</div>
       <div class="sd-time">⏱ ${timeStr}</div>
+      ${scratchHTML(r.scratch)}
     </div>`;
   }).join('');
 }
@@ -5705,7 +5927,7 @@ async function _expandSession(attemptId, btn) {
   btn.closest('.ps-row').insertAdjacentElement('afterend', panel);
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/question_attempts?attempt_id=eq.${attemptId}&order=created_at.asc&select=question_text,category,domain,your_answer,correct_answer,correct,time_ms`,
+      `${SUPABASE_URL}/rest/v1/question_attempts?attempt_id=eq.${attemptId}&order=created_at.asc&select=question_text,category,domain,your_answer,correct_answer,correct,time_ms,scratch`,
       { headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` } }
     );
     const rows = await res.json();
@@ -5829,7 +6051,7 @@ async function loadAppData() {
 
   // Expose for tests
   window._mcapData  = { PASSAGES, LESSON_MAP, PIN_CORRECT, DOMAIN_COUNTS, studentGrade,
-                        SPELLING_DOMAINS, domainsFor, endPraise, PRAISE_TIERS, _normSpelling, _editDistance, gradeNumeric,
+                        SPELLING_DOMAINS, domainsFor, endPraise, PRAISE_TIERS, _normSpelling, _editDistance, gradeNumeric, gradeAnswer, parseAnswer, scratchHTML, _solutionText,
                         spellingParts, letterMarks, spellingSentence,
                         // offline layer (#75) - exported so the suite can drive it
                         _isDbUrl, _permanent, syncOutbox, odbAll, odbPut, odbDel, _rawFetch,

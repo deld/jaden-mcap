@@ -152,7 +152,7 @@ Write NEW practice questions that exercise the same skills as the worksheet, the
 Rules for every question:
 - It must stand on its own as text. Jaden will not see the worksheet or any picture. If the skill uses a model or diagram, describe it in words (e.g. "Write a mixed number: 2 wholes and 3 fourths").
 - type "single": 3 to 5 options, exactly one correct. Options are plain text with no "A." or "B)" prefixes. Every wrong option is a mistake a 4th grader would plausibly make, and is definitely wrong. "answer" is the exact text of the correct option.
-- type "numeric": Jaden types a number into a number box, so "answer" must be a plain number such as 42 or 3.5 - no units, no commas, no fractions. "options" is []. If the answer is a fraction or mixed number, use "single" instead.
+- type "numeric": Jaden types the answer. "options" is []. "answer" is one of: a plain number such as 42 or 3.5 (no units, no commas); a fraction or mixed number in simplest form such as 3/4 or 2 3/5; a clock time such as 3:00; money such as $7.75; a percent such as 25%. Ask for the answer the way a teacher would. Never ask for only part of an answer (just the numerator, just the minutes, the amount in cents) to make it easier to type. If the answer is a fraction, say in the question to write it in simplest form.
 - "category" is a short topic name such as "Mixed Numbers" or "Main Idea"; reuse the same name for questions on the same skill.
 - "hint" nudges without giving the answer away. "solution" shows the working in short lines a 9-year-old can follow, separated by newlines.
 - Reading questions quote the passage they ask about inside "text", starting with "Read: '...'".
@@ -165,14 +165,14 @@ If the pages are not a school worksheet, or are too blurry, cropped or dark to r
 
 export const SOLVE_PROMPT = `Below are practice questions for a 4th grader. Solve each one independently and carefully.
 
-For a question with options, answer with the exact text of the one correct option. For a question without options, answer with a plain number only.
+For a question with options, answer with the exact text of the one correct option. For a question without options, answer with only the value: a plain number, a fraction or mixed number in simplest form (3/4, 2 3/5), a clock time (3:00), money ($7.75) or a percent (25%), whichever the question asks for.
 
 Return one answer per question, with "n" set to the question's number.`;
 
 /** The questions as the solver sees them: numbered, no answers, no hints. */
 export function solverView(questions) {
   return questions.map((q, i) => {
-    const opts = q.type === "single" ? "\nOptions:\n" + q.options.map((o) => `- ${o}`).join("\n") : "\n(Answer with a number.)";
+    const opts = q.type === "single" ? "\nOptions:\n" + q.options.map((o) => `- ${o}`).join("\n") : "\n(Type the answer.)";
     return `Question ${i + 1}:\n${q.text}${opts}`;
   }).join("\n\n");
 }
@@ -189,6 +189,27 @@ export function parseNumber(s) {
   return Number(t);
 }
 
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+/**
+ * A typed answer as the app stores and grades it: a number, or a string when
+ * the form matters ("3/4", "2 3/5", "3:00", "$7.75", "25%"). Null if it is
+ * none of those, or a fraction that is not in simplest form - the app marks
+ * an unsimplified answer wrong, so the key can never be one.
+ */
+export function typedAnswer(s) {
+  const n = parseNumber(s);
+  if (n !== null) return n;
+  const t = String(s ?? "").trim().replace(/\s+/g, " ");
+  if (/^([1-9]|1\d|2[0-3]):[0-5]\d$/.test(t)) return t;
+  if (/^\$\d{1,3}(,?\d{3})*(\.\d{2})?$/.test(t)) return t.replace(/,/g, "");
+  if (/^\d+(\.\d+)?%$/.test(t)) return t;
+  const m = t.match(/^(?:([1-9]\d*) )?([1-9]\d*)\/([1-9]\d*)$/);
+  if (!m) return null;
+  const top = Number(m[2]), bottom = Number(m[3]);
+  return bottom > 1 && gcd(top, bottom) === 1 && !(m[1] && top > bottom) ? t : null;
+}
+
 /** A failure reason for one generated question, or null if it is usable. */
 export function checkQuestion(q) {
   if (!q || typeof q !== "object") return "not a question";
@@ -198,7 +219,7 @@ export function checkQuestion(q) {
   if (NEEDS_PICTURE.test(q.text)) return "refers to a picture Jaden cannot see";
 
   if (q.type === "numeric") {
-    if (parseNumber(q.answer) === null) return `numeric answer "${q.answer}" is not a plain number`;
+    if (typedAnswer(q.answer) === null) return `answer "${q.answer}" is not a number, simplest-form fraction, time, money or percent`;
     return null;
   }
   if (q.type !== "single") return `unknown type "${q.type}"`;
@@ -217,8 +238,12 @@ export function checkQuestion(q) {
 export function agrees(q, solved) {
   if (solved == null) return false;
   if (q.type === "numeric") {
-    const a = parseNumber(q.answer), b = parseNumber(solved);
-    return a !== null && b !== null && Math.abs(a - b) < 1e-9;
+    const a = typedAnswer(q.answer), b = typedAnswer(solved);
+    if (a === null || b === null) return false;
+    if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9;
+    // "$5" and "$5.00" are one amount; every other form must match exactly.
+    const money = (v) => (String(v).startsWith("$") ? Number(String(v).slice(1)) : null);
+    return money(a) !== null ? money(a) === money(b) : a === b;
   }
   return squash(q.answer) === squash(solved);
 }
@@ -284,7 +309,7 @@ export function toRows(questions, { subject, domain, assignment, grade = 4 }) {
     const options = single ? q.options.map((o) => String(o).trim()) : null;
     const correct = single
       ? [L[options.findIndex((o) => squash(o) === squash(q.answer))]]
-      : parseNumber(q.answer);
+      : typedAnswer(q.answer);
     return {
       grade, subject, domain, category: String(q.category).trim(),
       type: q.type, text: String(q.text).trim(), options, correct,

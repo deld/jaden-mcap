@@ -77,11 +77,11 @@ t('refuses more than 25 MB', () => {
 // ── question checks ──
 t('a good multiple-choice question passes', () => assert.equal(checkQuestion(mc()), null));
 t('a good numeric question passes', () => assert.equal(checkQuestion(num()), null));
-t('numeric answers must be plain numbers the number box accepts', () => {
-  assert.match(checkQuestion(num({ answer: '3/4' })), /not a plain number/);
-  assert.match(checkQuestion(num({ answer: '48 cm' })), /not a plain number/);
-  assert.equal(checkQuestion(num({ answer: '1,200' })), null);
-  assert.equal(checkQuestion(num({ answer: '3.5' })), null);
+t('typed answers may be any form the app can grade', () => {
+  for (const ok of ['1,200', '3.5', '3/4', '2 3/5', '13/4', '3:00', '$7.75', '$1,250', '25%'])
+    assert.equal(checkQuestion(num({ answer: ok })), null, ok);
+  for (const bad of ['48 cm', '6/8', '2 5/3', '4/1', '3/0', '25:00', '3:7', 'three', ''])
+    assert.match(checkQuestion(num({ answer: bad })), /is not a number/, bad);
 });
 t('the answer must be exactly one of the options', () => {
   assert.match(checkQuestion(mc({ answer: '2 1/4' })), /not exactly one/);
@@ -111,6 +111,13 @@ t('numeric agreement is by value', () => {
   assert.ok(agrees(num(), '48.0'));
   assert.ok(!agrees(num(), '47'));
   assert.ok(!agrees(num(), undefined));
+});
+t('other typed forms must match exactly, except money by amount', () => {
+  assert.ok(agrees(num({ answer: '3/4' }), '3/4'));
+  assert.ok(!agrees(num({ answer: '3/4' }), '0.75'));
+  assert.ok(agrees(num({ answer: '$5.00' }), '$5'));
+  assert.ok(!agrees(num({ answer: '3:00' }), '3:30'));
+  assert.equal(toRows([num({ answer: '2 3/5' })], { subject: 'Math', domain: 'NF', assignment: 'x' })[0].correct, '2 3/5');
 });
 t('reconcile keeps only checked questions the solver agreed with', () => {
   const qs = [mc(), num(), num({ text: 'What is 7 x 8?', answer: '54' }), mc({ answer: 'nope' })];
