@@ -4022,18 +4022,56 @@ function nextQuestion() {
   } else renderQuestion();
 }
 
+// End-of-session praise. {S} is the subject practised. It always comes from
+// the session itself - never spell a subject out here, or the next subject
+// added gets called a "math champion" the way Spelling was.
+const PRAISE_TIERS = [
+  { min: 1, trophy: '🏆', stars: '⭐⭐⭐⭐⭐', msgs: [
+    'PERFECT SCORE! You are an absolute {S} champion, Jaden! 🎉',
+    'Every single one right! That is {S} mastery, Jaden! 🏆',
+    'Flawless! Not one miss in the whole {S} session! 🌟',
+    '100%! Your {S} practice is really paying off, Jaden! 🎯' ] },
+  { min: .85, trophy: '🥇', stars: '⭐⭐⭐⭐✨', msgs: [
+    "Amazing {S} work! Review the ones you missed and you'll be unbeatable! 💪",
+    'So close to perfect! You really know your {S}, Jaden! 🌟',
+    'Superb! Just a couple to look over and this {S} is yours! 🚀' ] },
+  { min: .7, trophy: '🥈', stars: '⭐⭐⭐✨✨', msgs: [
+    "Great {S} work! You're getting stronger every practice! 🌟",
+    'Strong session! Check the ones you missed, then go again! 💪',
+    'Nice going, Jaden! Your {S} is moving up! 📈' ] },
+  { min: .5, trophy: '🌟', stars: '⭐⭐✨✨✨', msgs: [
+    'Good effort! Every {S} practice makes you better. Watch your score climb! 💫',
+    'More than halfway there! Look over the misses and try again! 🌱',
+    'You stuck with it, Jaden! The next {S} session will feel easier! 💪' ] },
+  { min: 0, trophy: '🚀', stars: '⭐✨✨✨✨', msgs: [
+    "Keep going! Getting good at {S} takes practice. You've totally got this! 🚀",
+    'Tough one! Read through the answers, then take another run at it! 💪',
+    'Every expert started right here. Keep at that {S}, Jaden! 🌱' ] },
+];
+
+/** The praise for a score (0-1). `subject` null means a mix of subjects. */
+function endPraise(pct, subject, rand = Math.random) {
+  const tier = PRAISE_TIERS.find(t => pct >= t.min) || PRAISE_TIERS[PRAISE_TIERS.length - 1];
+  const word = subject ? String(subject).toLowerCase() : 'practice';
+  const pool = subject ? tier.msgs : tier.msgs.filter(m => !m.includes('{S}'));
+  const list = pool.length ? pool : ['PERFECT SCORE! Every single one right, Jaden! 🎉'];
+  const msg = list[Math.floor(rand() * list.length)].replace(/\{S\}/g, word);
+  return { trophy: tier.trophy, stars: tier.stars, msg: msg.charAt(0).toUpperCase() + msg.slice(1) };
+}
+
+/** The subject just practised, or null when missed questions from several were mixed. */
+function praiseSubject() {
+  const ids = new Set(domainsFor(activeSubject).map(d => d.id));
+  const foreign = practiceAnswers.some(a => a.q.domain && !ids.has(a.q.domain));
+  return foreign ? null : activeSubject;
+}
+
 function showEndScreen() {
   document.getElementById('progress-bar').style.width='100%';
   // A timed session is measured by what was answered, not by pool size.
   const total = timedSessionJustEnded ? practiceAnswers.length : questions.length;
   const pct = total ? score/total : 0;
-  let trophy,starsHtml,msg;
-  const isReading = activeSubject === 'Reading';
-  if(pct===1)       { trophy='🏆'; starsHtml='⭐⭐⭐⭐⭐'; msg=isReading ? 'PERFECT SCORE! You are an absolute reading champion, Jaden! 🎉' : 'PERFECT SCORE! You are an absolute math champion, Jaden! 🎉'; }
-  else if(pct>=.85) { trophy='🥇'; starsHtml='⭐⭐⭐⭐✨'; msg='Amazing job! You really know your stuff! Review the ones you missed and you\'ll be unbeatable! 💪'; }
-  else if(pct>=.7)  { trophy='🥈'; starsHtml='⭐⭐⭐✨✨'; msg='Great work! You\'re getting stronger every practice! Keep going! 🌟'; }
-  else if(pct>=.5)  { trophy='🌟'; starsHtml='⭐⭐✨✨✨'; msg='Good effort! Every practice makes you better. Play again and watch your score climb! 💫'; }
-  else              { trophy='🚀'; starsHtml='⭐✨✨✨✨'; msg='Keep going! This takes practice. You\'ve totally got this! 🚀'; }
+  const { trophy, stars: starsHtml, msg } = endPraise(pct, praiseSubject());
 
   const d = currentDomains().find(x=>x.id===activeDomain);
   document.getElementById('trophy-icon').textContent=trophy;
@@ -5681,7 +5719,7 @@ async function loadAppData() {
 
   // Expose for tests
   window._mcapData  = { PASSAGES, LESSON_MAP, PIN_CORRECT, DOMAIN_COUNTS, studentGrade,
-                        SPELLING_DOMAINS, domainsFor, _normSpelling, _editDistance, gradeNumeric,
+                        SPELLING_DOMAINS, domainsFor, endPraise, PRAISE_TIERS, _normSpelling, _editDistance, gradeNumeric,
                         spellingParts, letterMarks, spellingSentence,
                         // offline layer (#75) - exported so the suite can drive it
                         _isDbUrl, _permanent, syncOutbox, odbAll, odbPut, odbDel, _rawFetch,
