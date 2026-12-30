@@ -975,6 +975,57 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
     return 'letters replaced';
   });
 
+  suite('📚 Fresh stories (iframe)');
+
+  await test('Unread stories come first, whole, and resting ones are left out', async () => {
+    const now = Date.now(), day = 864e5;
+    const old = appIframe.eval('({...STORY_READS})');
+    const Q = (p, n) => Array.from({ length: n }, (_, i) => ({ passageId: p, text: `${p || 's'}${i}` }));
+    const pool = [...Q('t-rested', 3), ...Q('t-resting', 3), ...Q('t-new', 3), ...Q(null, 6)];
+    try {
+      appData._mergeReads([
+        { passage_id: 't-rested',  read_at: new Date(now - 200 * day).toISOString() },
+        { passage_id: 't-resting', read_at: new Date(now - 5 * day).toISOString() },
+        { passage_id: 't-resting', read_at: new Date(now - 300 * day).toISOString() },   // an older read must not win
+      ]);
+      const got = appData.arrangeQuestions(pool, now).map(q => q.passageId || '-').join(' ');
+      assert(got === 't-new t-new t-new - - - - t-rested t-rested t-rested - -', got);
+      const only = appData.arrangeQuestions([...Q('t-resting', 2)], now);
+      assert(only.length === 2, 'with nothing else left, a resting story should still be offered');
+      const plain = appData.arrangeQuestions(Q(null, 30), now);
+      assert(new Set(plain.map(q => q.text)).size === 30, 'a pool with no stories lost or repeated questions');
+    } finally { appIframe.eval('STORY_READS = ' + JSON.stringify(old)); }
+    return 'new, then rested; resting skipped';
+  });
+
+  await test('A story is not marked as read unless a real session is running', async () => {
+    const before = JSON.stringify(appIframe.eval('STORY_READS'));
+    appIframe.eval(`{ const id = currentAttemptId; currentAttemptId = null; markStoryRead({ passageId: 'hobby-friday' }); currentAttemptId = id; }`);
+    assert(JSON.stringify(appIframe.eval('STORY_READS')) === before, 'a test run would have used up a story');
+    return 'ignored';
+  });
+
+  await test('The public key can record a read but not start, see or change story writing', async () => {
+    const id = crypto.randomUUID();
+    const ins = await db('story_reads', { method:'POST', body: JSON.stringify({ id, student:'__test__', passage_id:'hobby-friday' }) });
+    assert(ins.ok, `could not record a read: HTTP ${ins.status}`);
+    await db('story_reads?student=eq.__test__', { method:'DELETE' });
+    assert(!(await db('rpc/claim_story_run', { method:'POST', body:'{}' })).ok, 'anyone could start a paid run');
+    assert((await (await db('story_settings?select=*')).json()).length === 0, 'limits are readable');
+    const up = await db('story_settings?one=eq.true', { method:'PATCH', headers:{ ...HEADERS, Prefer:'return=representation' }, body:'{"per_day":999}' });
+    assert(!up.ok || (await up.json()).length === 0, 'limits are writable');
+    return 'locked down';
+  });
+
+  await test('Every generated passage has numbered paragraphs and at least 5 questions', async () => {
+    const ps = await dbAll('passages?select=id,title,body,grade,kind&generated=eq.true');
+    const qs = await dbAll('questions?select=id,passage_id,options,correct&source=eq.generated&active=eq.true');
+    const bad = ps.filter(p => !/^1 \S/.test(p.body) || /[<>]/.test(p.title + p.body) || !p.kind || p.grade !== 4 ||
+      qs.filter(q => q.passage_id === p.id).length < 5);
+    assert(!bad.length, `${bad.length} bad, e.g. ${bad[0]?.title}`);
+    return `${ps.length} passages`;
+  });
+
   suite('🌙 Dark mode — Ember (iframe)');
 
   await test('The switch turns the whole app dark, is remembered, and light is the default', async () => {
