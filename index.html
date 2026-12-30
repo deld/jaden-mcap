@@ -505,6 +505,8 @@
     .btn:focus-visible { outline:2px solid var(--acc); outline-offset:3px; }
     .btn-primary { background:var(--acc);    color:var(--acc-on); }
     .btn-next    { background:var(--acc);    color:var(--acc-on); margin-top:12px; }
+    .btn:disabled { opacity:.45; cursor:not-allowed; transform:none; box-shadow:none; filter:none; }
+    .q-action .btn { min-width:210px; }
     .btn-check   { background:var(--acc);    color:var(--acc-on); margin-top:12px; }
     .btn-shuffle { background:var(--streak); color:#fff; }
 
@@ -1499,7 +1501,6 @@
         <div class="options" id="options-area"></div>
         <div class="numeric-wrap hidden" id="numeric-area">
           <input class="numeric-input" id="numeric-input" type="number" placeholder="?" autocomplete="off">
-          <button class="btn btn-check" onclick="checkNumeric()">Check!</button>
         </div>
         <div class="spelling-area hidden" id="spelling-area">
           <button type="button" class="btn btn-ghost speak-btn" id="speak-btn" onclick="speakCurrentWord()">
@@ -1507,17 +1508,17 @@
           </button>
           <input class="spelling-input" id="spelling-input" type="text" placeholder="type the word"
                  autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-          <button class="btn btn-check" onclick="checkSpelling()">Check!</button>
           <label class="voice-pick hidden" title="Choose a voice for this device">
             <span>Voice</span>
             <select id="voice-picker" onchange="setSpellingVoice(this.value)"></select>
           </label>
         </div>
-        <div class="feedback" id="feedback"></div>
-        <div class="text-center">
-          <button class="btn btn-check hidden" id="check-btn" onclick="checkMulti()">Check My Answers!</button>
-          <button class="btn btn-next  hidden" id="next-btn"  onclick="nextQuestion()">Next Question →</button>
+        <!-- One button: Submit, then Next, in the same place. Feedback sits
+             below it so revealing the answer never moves it. -->
+        <div class="text-center q-action">
+          <button type="button" class="btn btn-next" id="action-btn" onclick="primaryAction()" disabled>Submit</button>
         </div>
+        <div class="feedback" id="feedback"></div>
       </div>
     </div>
   </div>
@@ -3360,8 +3361,7 @@ function renderQuestion() {
   // reset
   const fb=document.getElementById('feedback');
   fb.className='feedback'; fb.innerHTML='';
-  document.getElementById('check-btn').classList.add('hidden');
-  document.getElementById('next-btn').classList.add('hidden');
+  _setAction('submit');
 
   const oa=document.getElementById('options-area');
   const na=document.getElementById('numeric-area');
@@ -3376,89 +3376,117 @@ function renderQuestion() {
   const L='ABCDEFGHIJ';
   if (q.type==='spelling') {
     sa.classList.remove('hidden');
-    si.onkeydown = e=>{ if(e.key==='Enter') checkSpelling(); };
+    si.oninput = _syncSubmit;
     setTimeout(()=>{ si.focus(); speakCurrentWord(); }, 120);
   } else if (q.type==='numeric') {
     na.classList.remove('hidden');
-    ni.onkeydown = e=>{ if(e.key==='Enter') checkNumeric(); };
+    ni.oninput = _syncSubmit;
     setTimeout(()=>ni.focus(),50);
   } else {
     q.options.forEach((opt,i)=>{
       const letter=L[i];
       const div=document.createElement('div');
-      div.className='option'; div.dataset.letter=letter;
+      div.className='option'; div.dataset.letter=letter; div.tabIndex=0;
+      div.setAttribute('role', q.type==='multi' ? 'checkbox' : 'radio');
+      div.setAttribute('aria-checked','false');
       div.innerHTML=`<div class="opt-letter">${letter}</div><div>${opt}</div>`;
       div.addEventListener('click',()=>selectOption(div,letter,q.type));
       oa.appendChild(div);
     });
-    if (q.type==='multi') document.getElementById('check-btn').classList.remove('hidden');
+    oa.setAttribute('role', q.type==='multi' ? 'group' : 'radiogroup');
   }
 }
 
+// Picking only marks an answer. Nothing is graded or saved until Submit, so a
+// slip can be changed or taken back - in tests as well as practice. A pick
+// that is never submitted counts as unanswered.
 function selectOption(el,letter,type) {
   if (answered) return;
-  if (type==='single') {
-    document.querySelectorAll('.option').forEach(o=>o.classList.remove('selected'));
-    el.classList.add('selected');
-    selected=new Set([letter]);
-    revealSingle(letter);
-  } else {
-    if (selected.has(letter)){ selected.delete(letter); el.classList.remove('selected'); }
-    else { selected.add(letter); el.classList.add('selected'); }
-  }
-}
-
-function revealSingle(chosen) {
-  const q=questions[currentQ]; answered=true;
-  const ok=q.correct.includes(chosen);
-  const _tms = questionStartTime ? Date.now() - questionStartTime : null;
-  if (testMode) {
-    q._chosen = new Set([chosen]);
-    testAnswers.push({q, correct:ok, time_ms:_tms});
-    saveOneQuestionAttempt(q, ok, _tms);
-    document.querySelectorAll('.option').forEach(o=>o.classList.add('disabled'));
-    setTimeout(()=>nextQuestion(), 300);
-    return;
-  }
-  q._chosen = new Set([chosen]);
-  practiceAnswers.push({q, correct:ok, time_ms:_tms});
-  saveOneQuestionAttempt(q, ok, _tms);
-  document.querySelectorAll('.option').forEach(o=>{
-    o.classList.add('disabled');
-    if(q.correct.includes(o.dataset.letter)) o.classList.add('correct');
-    else if(o.dataset.letter===chosen&&!ok) o.classList.add('wrong');
+  const had = selected.has(letter);
+  if (type!=='multi') selected.clear();
+  if (had) selected.delete(letter); else selected.add(letter);
+  document.querySelectorAll('#options-area .option').forEach(o=>{
+    const on = selected.has(o.dataset.letter);
+    o.classList.toggle('selected', on);
+    o.setAttribute('aria-checked', String(on));
   });
-  updateScore(ok); showFeedback(ok,q);
-  document.getElementById('next-btn').classList.remove('hidden');
+  _syncSubmit();
 }
 
-function checkMulti() {
+let _actionMode = 'submit', _nextReadyAt = 0;
+function _setAction(mode) {
+  _actionMode = mode;
+  const btn = document.getElementById('action-btn');
+  if (mode === 'submit') { btn.textContent = 'Submit'; btn.disabled = true; btn.blur(); return; }
+  const last = !timedSession && currentQ + 1 >= questions.length;
+  btn.textContent = last ? (testMode ? 'Finish Test →' : 'Finish →') : 'Next Question →';
+  btn.disabled = false;
+  // Next appears under the finger that just pressed Submit; a double tap must
+  // not skip past the feedback.
+  _nextReadyAt = Date.now() + 350;
+  btn.focus({ preventScroll: true });
+}
+
+/** Has something been chosen or typed that could be submitted? */
+function _hasAnswer() {
+  const q = questions[currentQ];
+  if (!q) return false;
+  if (q.type === 'spelling') return !!_normSpelling(document.getElementById('spelling-input').value);
+  if (q.type === 'numeric')  return document.getElementById('numeric-input').value.trim() !== '';
+  return selected.size > 0;
+}
+function _syncSubmit() {
+  if (_actionMode === 'submit') document.getElementById('action-btn').disabled = !_hasAnswer();
+}
+
+function primaryAction() {
+  if (_actionMode === 'next') { if (Date.now() >= _nextReadyAt) nextQuestion(); return; }
+  if (answered || !_hasAnswer()) return;
+  const q = questions[currentQ];
+  if (q.type === 'spelling') checkSpelling();
+  else if (q.type === 'numeric') checkNumeric();
+  else checkChoice();
+}
+
+// Enter submits, then moves on. A focused button already answers Enter itself.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const screen = document.getElementById('question-screen'), t = e.target;
+  if (screen.offsetParent === null || !(t === document.body || screen.contains(t))) return;
+  if (document.querySelector('#story-modal.open, #video-modal.open')) return;
+  const opt = t.closest('.option');
+  if (e.repeat && !t.matches('input, textarea')) { e.preventDefault(); return; }
+  if (opt && (e.key === ' ' || !_hasAnswer())) { e.preventDefault(); opt.click(); return; }
+  if (e.key !== 'Enter' || e.repeat || t.closest('button, a, select, textarea')) return;
+  e.preventDefault();
+  primaryAction();
+});
+
+/** Record a submitted answer. Everything that grades goes through here. */
+function _commitAnswer(q, ok) {
+  answered = true;
+  const time_ms = questionStartTime ? Date.now() - questionStartTime : null;
+  (testMode ? testAnswers : practiceAnswers).push({ q, correct: ok, time_ms });
+  saveOneQuestionAttempt(q, ok, time_ms);
+  // A test shows nothing about right or wrong until the end.
+  if (!testMode) { updateScore(ok); showFeedback(ok, q); }
+  _setAction('next');
+}
+
+function checkChoice() {
   const q=questions[currentQ];
-  if(selected.size===0) return;
-  answered=true;
   const cs=new Set(q.correct);
-  const ok=selected.size===cs.size&&[...selected].every(l=>cs.has(l));
-  const _tms = questionStartTime ? Date.now() - questionStartTime : null;
-  if (testMode) {
-    q._chosen = new Set(selected);
-    testAnswers.push({q, correct:ok, time_ms:_tms});
-    saveOneQuestionAttempt(q, ok, _tms);
-    document.querySelectorAll('.option').forEach(o=>o.classList.add('disabled'));
-    document.getElementById('check-btn').classList.add('hidden');
-    setTimeout(()=>nextQuestion(), 300);
-    return;
-  }
+  const ok = q.type==='multi'
+    ? selected.size===cs.size && [...selected].every(l=>cs.has(l))
+    : cs.has([...selected][0]);
   q._chosen = new Set(selected);
-  practiceAnswers.push({q, correct:ok, time_ms:_tms});
-  saveOneQuestionAttempt(q, ok, _tms);
-  document.querySelectorAll('.option').forEach(o=>{
+  document.querySelectorAll('#options-area .option').forEach(o=>{
     o.classList.add('disabled');
+    if (testMode) return;
     if(cs.has(o.dataset.letter)) o.classList.add('correct');
     else if(selected.has(o.dataset.letter)) o.classList.add('wrong');
   });
-  updateScore(ok); showFeedback(ok,q);
-  document.getElementById('check-btn').classList.add('hidden');
-  document.getElementById('next-btn').classList.remove('hidden');
+  _commitAnswer(q, ok);
 }
 
 // ── Spelling ────────────────────────────────────────────────────────
@@ -3928,25 +3956,13 @@ function checkSpelling() {
   const si=document.getElementById('spelling-input');
   const typed=_normSpelling(si.value);
   if(!typed) return;
-  answered=true;
   const target=_normSpelling(q.correct);
   const ok = typed === target;
   q._closeMiss = !ok && _editDistance(typed, target) === 1;
-  const _tms = questionStartTime ? Date.now() - questionStartTime : null;
   q._yourAnswer = si.value.trim();
-  if (testMode) {
-    testAnswers.push({q, correct:ok, time_ms:_tms});
-    saveOneQuestionAttempt(q, ok, _tms);
-    si.disabled=true;
-    setTimeout(()=>nextQuestion(), 300);
-    return;
-  }
-  practiceAnswers.push({q, correct:ok, time_ms:_tms});
-  saveOneQuestionAttempt(q, ok, _tms);
-  si.className='spelling-input '+(ok?'correct':'wrong');
+  if (!testMode) si.className='spelling-input '+(ok?'correct':'wrong');
   si.disabled=true;
-  updateScore(ok); showFeedback(ok,q);
-  document.getElementById('next-btn').classList.remove('hidden');
+  _commitAnswer(q, ok);
 }
 
 // Compare as numbers. `correct` is jsonb and has arrived as a string before
@@ -3963,24 +3979,11 @@ function checkNumeric() {
   const ni=document.getElementById('numeric-input');
   const val=parseFloat(ni.value);
   if(isNaN(val)) return;
-  answered=true;
   const ok = gradeNumeric(val, q.correct);
-  const _tms = questionStartTime ? Date.now() - questionStartTime : null;
-  if (testMode) {
-    q._yourAnswer = val;
-    testAnswers.push({q, correct:ok, time_ms:_tms});
-    saveOneQuestionAttempt(q, ok, _tms);
-    ni.disabled=true;
-    setTimeout(()=>nextQuestion(), 300);
-    return;
-  }
   q._yourAnswer = val;
-  practiceAnswers.push({q, correct:ok, time_ms:_tms});
-  saveOneQuestionAttempt(q, ok, _tms);
-  ni.className='numeric-input '+(ok?'correct':'wrong');
+  if (!testMode) ni.className='numeric-input '+(ok?'correct':'wrong');
   ni.disabled=true;
-  updateScore(ok); showFeedback(ok,q);
-  document.getElementById('next-btn').classList.remove('hidden');
+  _commitAnswer(q, ok);
 }
 
 function updateScore(ok) {
@@ -4005,6 +4008,7 @@ function showFeedback(ok,q) {
   fb.className=`feedback show ${ok?'correct-fb':'wrong-fb'}`;
   fb.innerHTML=`<span class="fb-icon">${ok?'✅':'❌'}</span> ${msg}${!ok?`<br>${correctLabel}`:''}<div class="hint-text">💡 ${q.hint}</div>`;
   if(ok) launchConfetti();
+  requestAnimationFrame(()=>fb.scrollIntoView({ block:'nearest', behavior:'smooth' }));
 }
 
 

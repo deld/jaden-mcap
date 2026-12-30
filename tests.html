@@ -844,6 +844,61 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
   });
 
   // ── 12. App Logic — data loading ─────────────────────────────────────────
+  suite('✋ Submit step — nothing counts until Submit (iframe)');
+
+  // Drives the real question screen. currentAttemptId is null, so nothing is saved.
+  const ask = (test, qs) => appIframe.eval(`currentAttemptId=null; timedSession=false; testMode=${test};
+    questions=${JSON.stringify(qs)}; currentQ=0; score=0; practiceAnswers=[]; testAnswers=[]; show('question-screen'); renderQuestion();`);
+  const aDoc = appIframe.document;
+  const aBtn = () => aDoc.getElementById('action-btn');
+  const aOpt = (text) => [...aDoc.querySelectorAll('#options-area .option')].find(o => o.lastChild.textContent === text);
+  const aCount = (list) => appIframe.eval(`${list}.length`);
+  const pause = (ms) => new Promise(r => setTimeout(r, ms));
+  const Q1 = { type:'single', text:'Pick two', cat:'T', domain:'OA', options:['one','two','three'], correct:['B'], hint:'h' };
+  const Q2 = { type:'numeric', text:'1+1', cat:'T', domain:'OA', correct:2, hint:'h' };
+  const QM = { type:'multi', text:'Evens', cat:'T', domain:'OA', options:['2','3','4'], correct:['A','C'], hint:'h' };
+
+  for (const test_ of [false, true]) {
+    await test(`${test_ ? 'Test' : 'Practice'} mode: a pick can be changed or taken back, and only Submit records it`, async () => {
+      const list = test_ ? 'testAnswers' : 'practiceAnswers';
+      ask(test_, [Q1, Q2]);
+      assert(aBtn().textContent === 'Submit' && aBtn().disabled, 'Submit should start disabled');
+      aOpt('one').click();
+      assert(!aBtn().disabled && aCount(list) === 0, 'a pick alone must not be recorded');
+      aOpt('one').click();
+      assert(aBtn().disabled && !aDoc.querySelector('.option.selected'), 'tapping again should clear the pick');
+      aOpt('three').click(); aOpt('two').click();
+      assert(aDoc.querySelectorAll('.option.selected').length === 1, 'only one option can be picked');
+      const before = aBtn().getBoundingClientRect().top;
+      aBtn().click();
+      assert(aCount(list) === 1 && appIframe.eval(`${list}[0].correct`) === true, 'Submit should record the final pick');
+      assert(/Next/.test(aBtn().textContent), 'Submit should turn into Next');
+      assert(Math.abs(aBtn().getBoundingClientRect().top - before) < 2, 'the button moved');
+      assert(!!aDoc.querySelector('.option.correct') === !test_, 'only practice reveals the answer');
+      aBtn().click();
+      assert(appIframe.eval('currentQ') === 0, 'a double tap must not skip the feedback');
+      await pause(450);
+      assert(appIframe.eval('currentQ') === 0, 'it must not move on by itself');
+      aBtn().click();
+      assert(appIframe.eval('currentQ') === 1 && aBtn().textContent === 'Submit', 'Next should move on');
+      return 'pick, clear, change, submit, next';
+    });
+  }
+
+  await test('Multi-select and typed answers use the same button, and Enter works', async () => {
+    ask(false, [QM, Q2, Q1]);
+    aOpt('2').click(); aOpt('4').click(); aBtn().click();
+    assert(appIframe.eval('practiceAnswers[0].correct') === true, 'multi graded wrong');
+    await pause(400); aBtn().click();
+    const inp = aDoc.getElementById('numeric-input');
+    assert(aBtn().disabled, 'an empty box cannot be submitted');
+    inp.value = '2'; inp.dispatchEvent(new appIframe.Event('input'));
+    inp.dispatchEvent(new appIframe.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert(aCount('practiceAnswers') === 2 && appIframe.eval('practiceAnswers[1].correct') === true, 'Enter did not submit');
+    appIframe.eval(`testMode=false; questions=[]; practiceAnswers=[]; testAnswers=[]; show('practice-screen');`);
+    return 'multi + numeric + Enter';
+  });
+
   suite('🧠 App Logic — data loading (iframe)');
 
   await test('loadAppData() populates DOMAIN_COUNTS with 215+ Math questions', async () => {
