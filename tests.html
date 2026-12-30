@@ -755,6 +755,26 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
     return 'normalise + close-miss detection OK';
   });
 
+  await test('End-of-session praise names the subject practised, never another one', async () => {
+    const { endPraise, PRAISE_TIERS } = appIframe._mcapData;
+    for (const subj of ['Math', 'Reading', 'Spelling', 'Science']) {
+      const others = ['math', 'reading', 'spelling', 'science'].filter(x => x !== subj.toLowerCase());
+      let named = 0;
+      for (const t of PRAISE_TIERS) {
+        assert(t.msgs.length >= 3, `tier ${t.min} has only ${t.msgs.length} message(s)`);
+        t.msgs.forEach((_, i) => {
+          const m = endPraise(t.min, subj, () => (i + .5) / t.msgs.length).msg;
+          assert(!m.includes('{S}'), `placeholder left in: ${m}`);
+          others.forEach(o => assert(!new RegExp(`\\b${o}\\b`, 'i').test(m), `${subj} was praised as ${o}: ${m}`));
+          if (m.toLowerCase().includes(subj.toLowerCase())) named++;
+        });
+      }
+      assert(named >= 8, `${subj} is named in only ${named} messages`);
+    }
+    assert(!/\{S\}|math/i.test(endPraise(1, null).msg), 'a mixed session must not name a subject');
+    return 'every tier, every subject';
+  });
+
   await test('Learn splits words into their Latin parts, and only ever shows the real word', async () => {
     const D = appIframe._mcapData;
     const split = (w) => D.spellingParts(w).map(p => `${p.text}:${p.kind}`).join(' ');
