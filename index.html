@@ -433,6 +433,15 @@
     .pick .wk-sub { font-weight:500; opacity:.75; margin-left:4px; font-size:.85em; }
     .wk-past-label { font-size:.78rem; color:var(--tx-3); margin:12px 0 6px; font-weight:600; }
     #pick-topic.wk-mode { display:block; }
+
+    /* ── MY SCHOOL BOOK ── */
+    .book-panel { border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:20px; }
+    .book-panel label { display:block; font-weight:600; margin-bottom:8px; }
+    .book-row { display:flex; gap:8px; flex-wrap:wrap; }
+    .book-row input { flex:1; min-width:200px; margin:0; }
+    .book-list { list-style:none; margin:12px 0 0; padding:0; font-size:.88rem; color:var(--tx-2); }
+    .book-list li { padding:4px 0; }
+    .book-list b { color:var(--tx); }
     .pick .cnt {
       font-family:var(--f-num); font-size:.7rem; font-weight:600; opacity:.75;
       font-variant-numeric:tabular-nums;
@@ -1763,6 +1772,18 @@
       <div class="pick-row" id="pick-topic"></div>
     </div>
 
+    <!-- Reading only: the novel he is reading at school -->
+    <div class="book-panel hidden" id="book-panel">
+      <label for="book-title">What book are you reading at school?</label>
+      <div class="book-row">
+        <input class="parent-input" id="book-title" maxlength="100" placeholder="Type the title" autocomplete="off"
+               onkeydown="if(event.key==='Enter'){event.preventDefault();askForBook();}">
+        <button class="btn btn-check" onclick="askForBook()">Ask for stories</button>
+      </div>
+      <div class="parent-error" id="book-msg" role="status"></div>
+      <ul class="book-list" id="book-list"></ul>
+    </div>
+
     <div class="pstep">
       <div class="pstep-label"><span class="n">3</span>How long</div>
       <div class="pick-row" id="pick-minutes">
@@ -1979,6 +2000,12 @@
     <div class="parent-dash-card hidden" id="ws-pending-card">
       <div class="parent-section-title"><svg class="ico" aria-hidden="true"><use href="#ic-rl"></use></svg>Waiting for your review</div>
       <div id="ws-pending"></div>
+    </div>
+
+    <!-- Books Jaden has asked for. One yes covers every story for that book. -->
+    <div class="parent-dash-card">
+      <div class="parent-section-title"><svg class="ico" aria-hidden="true"><use href="#ic-books"></use></svg>Reading Stories</div>
+      <div id="parent-books"></div>
     </div>
 
     <!-- Upload a worksheet (signed-in parents only) -->
@@ -2390,7 +2417,12 @@ function topUpStories() {
   fetch(`${SUPABASE_URL}/functions/v1/story-generate`, { method: 'POST' }).catch(() => {});
 }
 
-function newStoryCount(domain = 'All') {
+// Passage ids written to go with one book.
+const _bookPassages = (id) => Object.keys(PASSAGES).filter(k => PASSAGES[k].book === id);
+const _bookName = (b) => b.profile?.title || b.title;
+
+function newStoryCount(domain = 'All', book = null) {
+  if (book) return _bookPassages(book).filter(id => !STORY_READS[id]).length;
   const kind = { RL: 'story', RI: 'article' }[domain];
   if (domain !== 'All' && !kind) return 0;
   return Object.entries(PASSAGES).filter(([id, p]) =>
@@ -2400,9 +2432,9 @@ function newStoryCount(domain = 'All') {
 function _setPassages(rows) {
   Object.keys(PASSAGES).forEach(k => delete PASSAGES[k]);   // in place: others hold this object
   for (const p of rows) PASSAGES[p.id] = { title: p.title, byline: p.byline || '', text: p.body,
-                                           grade: p.grade, kind: p.kind, generated: p.generated };
+                                           grade: p.grade, kind: p.kind, generated: p.generated, book: p.book_id };
 }
-const _PASSAGE_PATH = 'passages?select=id,title,byline,body,grade,kind,generated';
+const _PASSAGE_PATH = 'passages?select=id,title,byline,body,grade,kind,generated,book_id';
 
 // Stories written since the app was opened. Left open for days, it would
 // otherwise run out while new ones sat on the server.
@@ -2413,8 +2445,108 @@ async function refreshReading() {
     const h = { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` };
     _setPassages(await _fetchAll(_PASSAGE_PATH + '&order=id', h));
     Object.keys(Q_CACHE).filter(k => k.startsWith('test_prep_Reading')).forEach(k => delete Q_CACHE[k]);
+    await loadBooks();
     _readingAt = Date.now();
   } catch (e) { /* keep what is already loaded */ }
+}
+
+// ── SCHOOL BOOKS ──────────────────────────────────────────────────────
+// Jaden asks for a book, a parent says yes once, and the server writes
+// original stories at that book's level. What he types is never trusted: it
+// is escaped here, and the database refuses to let this key approve anything.
+let BOOKS = [];              // newest first
+let practiceBook = null;     // id of the book whose stories to practise, or null
+
+async function loadBooks() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/book_requests?student=eq.Jaden&select=id,title,status,note,profile,created_at&order=created_at.desc&limit=30`,
+      { headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` } });
+    if (res.ok) BOOKS = await res.json();
+  } catch (e) { /* offline with nothing cached: no books shown */ }
+}
+
+function _bookStatus(b) {
+  if (b.status === 'pending')  return 'waiting for a parent to say yes';
+  if (b.status === 'declined') return 'a parent said not this one';
+  if (b.status === 'unknown')  return b.note || "we couldn't find this book. Check the spelling and ask again";
+  const n = newStoryCount('All', b.id);
+  return n ? `${n} new ${n === 1 ? 'story' : 'stories'} ready` : _bookPassages(b.id).length ? 'more stories on the way' : 'stories are being written';
+}
+
+function renderBookPanel() {
+  document.getElementById('book-panel').classList.toggle('hidden', practiceSubject !== 'Reading' || studentGrade !== 4);
+  document.getElementById('book-list').innerHTML = BOOKS.filter(b => b.status !== 'finished').slice(0, 5)
+    .map(b => `<li><b>${_esc(_bookName(b))}</b>: ${_esc(_bookStatus(b))}</li>`).join('');
+}
+
+async function askForBook() {
+  const input = document.getElementById('book-title'), msg = document.getElementById('book-msg');
+  const say = (t, bad) => { msg.textContent = t; msg.className = 'parent-error ' + (bad ? 'err' : 'ok'); };
+  const title = input.value.replace(/\s+/g, ' ').trim();
+  if (title.length < 2) return say('Type the title of the book.', true);
+  if (/[<>]/.test(title)) return say('Use only letters, numbers and punctuation.', true);
+  const same = BOOKS.find(b => ['pending', 'approved'].includes(b.status) &&
+    [b.title, _bookName(b)].some(t => t.toLowerCase() === title.toLowerCase()));
+  if (same) return say('You already asked for that one.', true);
+  const row = { id: crypto.randomUUID(), student: 'Jaden', title };
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/book_requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}`, 'Prefer': 'return=minimal' },
+      body: JSON.stringify(row),
+    });
+    if (!res.ok) {
+      const why = (await res.json().catch(() => ({}))).message || '';
+      return say(/too many/.test(why) ? 'Five books are already waiting. Ask a parent to look at those first.' : "That didn't send. Try again.", true);
+    }
+  } catch (e) { return say("That didn't send. Try again.", true); }
+  BOOKS.unshift({ ...row, status: 'pending', created_at: new Date().toISOString() });
+  input.value = '';
+  say('Sent! A parent can say yes in the Parent Dashboard.');
+  renderBookPanel();
+}
+
+// Parent Dashboard. Decisions need the parent's own sign-in, so they go
+// straight out rather than through the offline queue, which would replay them
+// with the public key.
+async function renderParentBooks(msg = '') {
+  const host = document.getElementById('parent-books');
+  if (!host) return;
+  await loadBooks();
+  const btn = (b, status, label, main) =>
+    `<button ${main ? 'class="ib-primary"' : ''} onclick="decideBook('${_esc(b.id)}','${status}')">${label}</button>`;
+  const row = (b, sub, actions) => `<div class="wsp"><b>${_esc(_bookName(b))}</b>${b.profile?.author ? ` by ${_esc(b.profile.author)}` : ''}
+    <div class="wsp-sub">${_esc(sub)}</div>${actions ? `<div class="ib-actions">${actions}</div>` : ''}</div>`;
+  const by = (st) => BOOKS.filter(b => b.status === st);
+  host.innerHTML =
+    `<p class="wsp-sub" style="margin:0 0 10px">${newStoryCount()} unread stories ready. New ones are written as they are used, and a finished story rests for 4 months.</p>` +
+    by('pending').map(b => row(b, 'Jaden asked for original practice stories at this book’s level. One yes covers every story for it.',
+      btn(b, 'approved', 'Yes, write stories', true) + btn(b, 'declined', 'No'))).join('') +
+    by('approved').map(b => row(b, `Approved. ${_bookStatus(b)}.`, btn(b, 'finished', 'Finished this book'))).join('') +
+    by('unknown').slice(0, 3).map(b => row(b, `Couldn't be used: ${b.note || 'book not recognized'}`, '')).join('') +
+    (msg ? `<div class="parent-error err">${_esc(msg)}</div>` : '');
+}
+
+async function decideBook(id, status) {
+  const token = await _parentToken();
+  if (!token) return renderParentBooks('Your sign-in has ended. Sign in again to answer.');
+  let ok = false;
+  try {
+    const res = await _rawFetch(`${SUPABASE_URL}/rest/v1/book_requests?id=eq.${encodeURIComponent(id)}&select=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON, Authorization: `Bearer ${token}`, Prefer: 'return=representation' },
+      body: JSON.stringify({ status }),
+    });
+    ok = res.ok && (await res.json()).length === 1;   // no row back means the database refused
+  } catch (e) {}
+  if (ok && status === 'approved') topUpStories();
+  await renderParentBooks(ok ? '' : "That didn't save. Check the connection and try again.");
+}
+
+function setPracticeBook(id) {
+  practiceBook = id;
+  practiceDomain = 'All';
+  renderPracticeScreen();
 }
 
 function filteredQuestions() {
@@ -2751,6 +2883,7 @@ const _weekOfName = (name) => { const m = String(name || '').match(_SPELL_WEEK);
 function setPracticeSubject(subj) {
   practiceSubject = subj;
   practiceDomain  = 'All';
+  practiceBook    = null;
   // Land on this week's words: that is what the weekly test is on. Left
   // undefined so the newest week is picked even if the counts load later.
   practiceWeek = undefined;
@@ -2763,6 +2896,7 @@ function setPracticeWeek(name) {
 }
 function setPracticeDomain(dom) {
   practiceDomain = dom;
+  practiceBook = null;
   renderPracticeScreen();
 }
 function setPracticeMinutes(m) {
@@ -2776,6 +2910,7 @@ function renderPracticeScreen() {
   document.querySelectorAll('#pick-minutes .pick').forEach(b =>
     b.classList.toggle('active', Number(b.dataset.v) === practiceMinutes));
 
+  renderBookPanel();
   const doms   = domainsFor(practiceSubject);
   const counts = (TRACK_COUNTS.test_prep || {})[practiceSubject] || {};
   const weeks  = practiceSubject === 'Spelling' ? spellingWeeks() : [];
@@ -2804,15 +2939,23 @@ function renderPracticeScreen() {
   document.getElementById('pick-topic').innerHTML = doms.map(d => {
     const n = d.id === 'All' ? (counts.All || 0) : (counts[d.id] || 0);
     const label = d.id === 'All' ? 'Everything' : d.label;
-    return `<button class="pick ${d.id === practiceDomain ? 'active' : ''}" data-v="${d.id}"
+    return `<button class="pick ${d.id === practiceDomain && !practiceBook ? 'active' : ''}" data-v="${d.id}"
               onclick="setPracticeDomain('${d.id}')" ${n === 0 ? 'disabled style="opacity:.4"' : ''}>
               ${icoSvg(d.ico)}${label}<span class="cnt">${n}</span></button>`;
   }).join('');
+  // Stories for an approved book are a topic of their own.
+  const books = practiceSubject === 'Reading' && studentGrade === 4
+    ? BOOKS.filter(b => b.status === 'approved' && _bookPassages(b.id).length) : [];
+  const book = books.find(b => b.id === practiceBook) || null;
+  if (!book) practiceBook = null;
+  document.getElementById('pick-topic').innerHTML += books.map(b =>
+    `<button class="pick ${b.id === practiceBook ? 'active' : ''}" onclick="setPracticeBook('${_esc(b.id)}')">
+       ${icoSvg('ic-books')}For ${_esc(_bookName(b))}<span class="cnt">${newStoryCount('All', b.id)}</span></button>`).join('');
 
   const d = doms.find(x => x.id === practiceDomain);
   document.getElementById('practice-summary').innerHTML =
-    `<b>${practiceSubject}</b> &middot; <b>${d && d.id !== 'All' ? d.label : 'Everything'}</b> &middot; <b>${practiceMinutes} minutes</b>`;
-  const fresh = practiceSubject === 'Reading' ? newStoryCount(practiceDomain) : 0;
+    `<b>${practiceSubject}</b> &middot; <b>${book ? 'For ' + _esc(_bookName(book)) : d && d.id !== 'All' ? d.label : 'Everything'}</b> &middot; <b>${practiceMinutes} minutes</b>`;
+  const fresh = practiceSubject === 'Reading' ? newStoryCount(practiceDomain, practiceBook) : 0;
   if (fresh) document.getElementById('practice-summary').innerHTML +=
     ` &middot; <b>${fresh}</b> new ${fresh === 1 ? 'story' : 'stories'} ready`;
 }
@@ -2825,13 +2968,14 @@ async function startTimedPractice() {
   if (practiceSubject === 'Spelling' && practiceWeek === undefined) practiceWeek = (spellingWeeks()[0] || {}).name || null;
   activeAssignment = (practiceSubject === 'Spelling' && practiceWeek) ? practiceWeek : 'All';
   practiceQCount = 0;
-  lastSession = { subject: practiceSubject, domain: practiceDomain, minutes: practiceMinutes,
+  lastSession = { subject: practiceSubject, domain: practiceDomain, minutes: practiceMinutes, book: practiceBook,
                   week: practiceSubject === 'Spelling' ? practiceWeek : null };
 
   if (activeSubject === 'Reading') await refreshReading();
   await ensureQuestionsLoaded(activeSubject, activeDomain);
   buildNav();
-  const pool = filteredQuestions();
+  const book = activeSubject === 'Reading' ? BOOKS.find(b => b.id === practiceBook) : null;
+  const pool = filteredQuestions().filter(q => !book || PASSAGES[q.passageId]?.book === book.id);
   if (!pool.length) return;
   questions = arrangeQuestions(pool);
 
@@ -2842,7 +2986,7 @@ async function startTimedPractice() {
 
   const d = currentDomains().find(x => x.id === activeDomain);
   await createAttempt(activeSubject, 'timed',
-    activeAssignment !== 'All' ? _weekOfName(activeAssignment) || activeAssignment : (d ? d.label : activeDomain),
+    book ? `For ${_bookName(book)}` : activeAssignment !== 'All' ? _weekOfName(activeAssignment) || activeAssignment : (d ? d.label : activeDomain),
     practiceMinutes);
 
   testTotalTime = practiceMinutes * 60;
@@ -2875,6 +3019,7 @@ function restartLastSession() {
     practiceDomain  = lastSession.domain;
     practiceMinutes = lastSession.minutes;
     practiceWeek    = lastSession.week || null;
+    practiceBook    = lastSession.book || null;
     startTimedPractice();
   } else {
     startGame(true);
@@ -4462,7 +4607,8 @@ function showEndScreen() {
   const d2 = currentDomains().find(x=>x.id===activeDomain);
   finalizeAttempt({
     subject: activeSubject,
-    domain:  d2 ? d2.label : activeDomain,
+    // A timed session was labelled when it began, with its book or spelling week.
+    ...(timedSessionJustEnded ? {} : { domain: d2 ? d2.label : activeDomain }),
     score, total,
     pct:      Math.round(pct*100),
     time_sec: timedSessionJustEnded ? (testTotalTime - Math.max(0, testTimeLeft)) : 0,
@@ -5702,6 +5848,7 @@ function enterParentMode() {
   document.getElementById('parent-mode').classList.add('visible');
   renderWorksheetUpload();
   renderPendingWorksheets();
+  renderParentBooks();
   renderWorksheetHistory();
   _showParentDash();
 }
@@ -6082,6 +6229,7 @@ async function loadAppData() {
     _fetchAll('story_reads?select=passage_id,read_at&student=eq.Jaden&order=read_at', h).catch(() => []),
     fetch(`${SUPABASE_URL}/rest/v1/lesson_map?select=category,label,youtube_id,youtube_ids,ka_url`, { headers: h }),
     fetch(`${SUPABASE_URL}/rest/v1/app_config?select=key,value`, { headers: h }),
+    loadBooks(),
   ]);
 
   if (!lessonRes.ok || !cfgRes.ok) {

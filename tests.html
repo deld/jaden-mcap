@@ -1026,6 +1026,48 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
     return `${ps.length} passages`;
   });
 
+  suite('📖 School book stories (iframe)');
+
+  await test('The public key can ask for a book but not approve, fill in or flood', async () => {
+    const ids = [], ask = (body) => { const id = crypto.randomUUID(); ids.push(id); return db('book_requests', { method:'POST', body: JSON.stringify({ id, student:'__test__', ...body }) }); };
+    try {
+      assert((await ask({ title: 'Test Book 1' })).ok, 'could not ask');
+      assert(!(await ask({ title: 'Test Book 1' })).ok, 'the same book twice');
+      assert(!(await ask({ title: 'Sneaky', status: 'approved' })).ok, 'inserted as already approved');
+      assert(!(await ask({ title: 'Sneaky', profile: { craft: 'x' } })).ok, 'inserted with a profile');
+      assert(!(await ask({ title: '<img src=x>' })).ok, 'markup in a title');
+      assert(!(await ask({ title: 'x'.repeat(101) })).ok, 'an over-long title');
+      const up = await db(`book_requests?id=eq.${ids[0]}`, { method:'PATCH', headers:{ ...HEADERS, Prefer:'return=representation' }, body:'{"status":"approved"}' });
+      assert(!up.ok || (await up.json()).length === 0, 'approved with the public key');
+      for (let i = 2; i <= 5; i++) assert((await ask({ title: `Test Book ${i}` })).ok, `book ${i} refused`);
+      assert(!(await ask({ title: 'Test Book 6' })).ok, 'a sixth was allowed to wait');
+      const rows = await (await db('book_requests?student=eq.__test__&select=status')).json();
+      assert(rows.length === 5 && rows.every(r => r.status === 'pending'), JSON.stringify(rows));
+    } finally { await db('book_requests?student=eq.__test__', { method:'DELETE' }); }
+    return 'only a parent can say yes';
+  });
+
+  await test('Book stories get their own topic, and titles are escaped', async () => {
+    const w = appIframe, old = w.eval('({ BOOKS, practiceSubject, practiceDomain, practiceBook, studentGrade })');
+    w._oldBooks = old;
+    try {
+      w.eval(`BOOKS = [{ id:'b1', title:'x"<b>', status:'approved', profile:null }, { id:'b2', title:'Waiting', status:'pending' }];
+        PASSAGES['b-new'] = { title:'t', byline:'', text:'1 a', grade:4, kind:'story', generated:true, book:'b1' };
+        studentGrade = 4; practiceSubject = 'Reading'; practiceDomain = 'All'; setPracticeBook('b1');`);
+      const topic = aDoc.getElementById('pick-topic'), panel = aDoc.getElementById('book-panel');
+      assert(!panel.classList.contains('hidden'), 'panel hidden for Reading');
+      assert(topic.querySelector('.pick.active').textContent.includes('For x"<b>'), topic.textContent);
+      assert(!topic.querySelector('b') && !panel.querySelector('.book-list b b'), 'a title was treated as HTML');
+      assert(/1 new story ready/.test(panel.textContent) && /waiting for a parent/.test(panel.textContent), panel.textContent);
+      assert(/For x/.test(aDoc.getElementById('practice-summary').textContent), 'summary does not name the book');
+      w.eval(`setPracticeSubject('Math')`);
+      assert(panel.classList.contains('hidden') && w.eval('practiceBook') === null, 'book panel showing for Math');
+    } finally {
+      w.eval(`delete PASSAGES['b-new']; ({ BOOKS, practiceSubject, practiceDomain, practiceBook, studentGrade } = window._oldBooks); renderPracticeScreen();`);
+    }
+    return 'topic, status and escaping';
+  });
+
   suite('🌙 Dark mode — Ember (iframe)');
 
   await test('The switch turns the whole app dark, is remembered, and light is the default', async () => {
