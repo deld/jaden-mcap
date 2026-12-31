@@ -1068,6 +1068,44 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
     return 'topic, status and escaping';
   });
 
+  suite('🔔 Sounds (iframe)');
+
+  await test('Sounds are random and never the same twice running', async () => {
+    for (const [kind, n] of [['right', 6], ['end', 3]]) {
+      const seen = new Set(); let last = null;
+      for (let i = 0; i < 300; i++) {
+        const name = appData.pickSound(kind);
+        assert(name !== last, `${name} played twice running`);
+        seen.add(name); last = name;
+      }
+      assert(seen.size === n, `${kind}: heard ${seen.size} of ${n}`);
+    }
+    return 'six and three, no repeats';
+  });
+
+  await test('Only a right answer outside a test makes a sound', async () => {
+    const w = appIframe, was = w.localStorage.getItem('ask_sound');
+    const run = (test, pick) => w.eval(`(() => {
+      currentAttemptId = null; testMode = ${test}; timedSession = false; testAnswers = []; practiceAnswers = []; score = 0;
+      questions = [{ id:'s', type:'numeric', text:'2+2', correct:4, cat:'Addition', domain:'OA' }]; currentQ = 0;
+      renderQuestion(); window._heard = [];
+      document.getElementById('numeric-input').value = '${pick}'; primaryAction(); return window._heard.length; })()`);
+    w.eval(`window._realPlay = playSound; playSound = k => { window._heard.push(k); };`);
+    try {
+      w.localStorage.setItem('ask_sound', 'on');
+      assert(run(false, 4) === 1, 'silent on a right answer');
+      assert(run(false, 5) === 0, 'sound on a wrong answer');
+      assert(run(true, 4) === 0, 'a test gave the answer away');
+      w.localStorage.setItem('ask_sound', 'off');
+      assert(run(false, 4) === 0, 'sound while switched off');
+    } finally {
+      w.eval('playSound = window._realPlay; testMode = false; testAnswers = []; practiceAnswers = []; questions = [];');
+      if (was === null) w.localStorage.removeItem('ask_sound'); else w.localStorage.setItem('ask_sound', was);
+      w.eval('_syncSound()');
+    }
+    return 'right yes; wrong, test and off no';
+  });
+
   suite('🌙 Dark mode — Ember (iframe)');
 
   await test('The switch turns the whole app dark, is remembered, and light is the default', async () => {
