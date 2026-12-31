@@ -243,7 +243,8 @@
     .section-btn { flex: none; scroll-snap-align: center; }
 
     /* Light / dark. Icon only, so the bar still fits a phone. */
-    .theme-btn { padding:7px 11px; margin-left:2px; border-left:1px solid var(--line); border-radius:0 40px 40px 0; }
+    .theme-btn { padding:7px 11px; margin-left:2px; border-left:1px solid var(--line); border-radius:0; }
+    .theme-btn:last-child { margin-left:0; border-left:none; border-radius:0 40px 40px 0; }
     .theme-btn .ico { margin:0; }
 
     /* ── SUBJECT TOGGLE ── */
@@ -1517,6 +1518,9 @@
     <path d="M4.5 19.5l1-4.2L16.2 4.6a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.7 18.5z"/>
     <path d="M14.2 6.6l3.2 3.2"/>
   </symbol>
+  <symbol id="ic-mute" viewBox="0 0 24 24">
+    <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>
+  </symbol>
   <symbol id="ic-moon" viewBox="0 0 24 24">
     <path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>
   </symbol>
@@ -1548,6 +1552,7 @@
        - which uploading does on its own - could not return. -->
   <button class="section-btn hidden" id="sec-btn-parent" onclick="enterParentMode()"><svg class="ico" aria-hidden="true"><use href="#ic-rl"></use></svg><span class="sec-label">Parent</span></button>
   <button class="section-btn theme-btn" id="theme-btn" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode" onclick="toggleTheme()"><svg class="ico" aria-hidden="true"><use href="#ic-moon"></use></svg></button>
+  <button class="section-btn theme-btn" id="sound-btn" role="switch" aria-checked="true" aria-label="Sounds" title="Turn sounds off" onclick="toggleSound()"><svg class="ico" aria-hidden="true"><use href="#ic-sound"></use></svg></button>
 </nav>
 
 <!-- ══ SUBJECT TOGGLE ══ -->
@@ -2134,6 +2139,74 @@ function _syncTheme() {
   document.querySelector('meta[name="theme-color"]').content = dark ? '#150e28' : '#2f6b4f';
 }
 _syncTheme();
+
+// ── Sounds ───────────────────────────────────────────────────────────
+// Made on the device, so they work offline. Jaden liked them all, so one is
+// picked at random, never the same one twice running. A wrong answer is
+// silent, and so is every answer in a test: the sound would give it away.
+// Each note: [wave, pitch, starts at, lasts, loudness, slide to pitch?]
+const SOUNDS = {
+  right: {
+    chime:   [['sine',988,0,.5,.3],['sine',1319,.11,.7,.3]],
+    coin:    [['square',988,0,.08,.15],['square',1319,.08,.4,.15]],
+    power:   [['square',392,0,.07,.14],['square',523,.07,.07,.14],['square',659,.14,.07,.14],['square',784,.21,.07,.14],['square',1047,.28,.3,.14]],
+    pop:     [['sine',320,0,.12,.4,900],['sine',480,.12,.14,.4,1300]],
+    marimba: [['triangle',523,0,.3,.35],['triangle',659,.09,.3,.35],['triangle',784,.18,.45,.35]],
+    laser:   [['sawtooth',300,0,.22,.14,1500],['sine',1568,.2,.4,.24]],
+  },
+  end: {
+    fanfare: [['triangle',523,0,.16,.3],['triangle',523,.16,.12,.3],['triangle',523,.3,.12,.3],['triangle',698,.44,.8,.24],['triangle',880,.44,.8,.2],['triangle',1047,.44,.9,.2]],
+    level:   [['square',523,0,.1,.13],['square',659,.1,.1,.13],['square',784,.2,.1,.13],['square',1047,.3,.1,.13],['square',784,.4,.1,.13],['square',1047,.5,.1,.13],['square',1319,.6,.6,.13]],
+    sparkle: [['sine',1047,0,.5,.2],['sine',1319,.09,.5,.2],['sine',1568,.18,.5,.2],['sine',2093,.27,.6,.2],['sine',1568,.4,.5,.15],['sine',2093,.5,.6,.18],['sine',2637,.6,1,.15]],
+  },
+};
+let _audio = null;
+const _lastSound = {};
+function soundOn() { try { return localStorage.getItem('ask_sound') !== 'off'; } catch (e) { return true; } }
+function _syncSound() {
+  const on = soundOn(), btn = document.getElementById('sound-btn');
+  btn.setAttribute('aria-checked', String(on));
+  btn.title = on ? 'Turn sounds off' : 'Turn sounds on';
+  btn.querySelector('use').setAttribute('href', on ? '#ic-sound' : '#ic-mute');
+}
+function toggleSound() {
+  const on = !soundOn();
+  try { localStorage.setItem('ask_sound', on ? 'on' : 'off'); } catch (e) {}
+  _syncSound();
+  if (on) { wakeAudio(); playSound('right'); }
+}
+/** Browsers only allow sound that starts from a tap, so Submit calls this. */
+function wakeAudio() {
+  if (!soundOn()) return;
+  try {
+    _audio = _audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (_audio.state !== 'running') _audio.resume().catch(() => {});
+  } catch (e) { /* no audio on this device: stay silent */ }
+}
+function pickSound(kind, rand = Math.random) {
+  const names = Object.keys(SOUNDS[kind]).filter(n => n !== _lastSound[kind]);
+  return _lastSound[kind] = names[Math.floor(rand() * names.length)];
+}
+function playSound(kind) {
+  if (!soundOn() || !_audio) return null;
+  const name = pickSound(kind);
+  try {
+    const t0 = _audio.currentTime + .03;
+    for (const [wave, hz, at, len, vol, to] of SOUNDS[kind][name]) {
+      const o = _audio.createOscillator(), g = _audio.createGain(), t = t0 + at;
+      o.type = wave;
+      o.frequency.setValueAtTime(hz, t);
+      if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+      g.gain.setValueAtTime(.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + .012);
+      g.gain.exponentialRampToValueAtTime(.0001, t + len);
+      o.connect(g).connect(_audio.destination);
+      o.start(t); o.stop(t + len + .02);
+    }
+  } catch (e) { /* a sound is never worth an error */ }
+  return name;
+}
+_syncSound();
 
 // Renders one sprite icon. Stroke-only and unfilled, so it inherits the
 // current text colour and recolours with its button's state.
@@ -3810,6 +3883,7 @@ function _syncSubmit() {
 function primaryAction() {
   if (_actionMode === 'next') { if (Date.now() >= _nextReadyAt) nextQuestion(); return; }
   if (answered || !_hasAnswer()) return;
+  wakeAudio();
   const q = questions[currentQ];
   if (q.type === 'spelling') checkSpelling();
   else if (q.type === 'numeric') checkNumeric();
@@ -3844,7 +3918,11 @@ function _commitAnswer(q, ok) {
   document.getElementById('scratch-input').disabled = true;
   document.getElementById('keypad').classList.add('off');
   // A test shows nothing about right or wrong until the end.
-  if (!testMode) { updateScore(ok); showFeedback(ok, q); }
+  if (!testMode) {
+    updateScore(ok); showFeedback(ok, q);
+    // Stop a spelling word that is still being read, so the two don't overlap.
+    if (ok && soundOn()) { if (q.type === 'spelling') _stopSpelling(); playSound('right'); }
+  }
   _setAction('next');
 }
 
@@ -4598,6 +4676,7 @@ function showEndScreen() {
   document.getElementById('end-title').textContent = timedSessionJustEnded ? "Time's up!" : 'Session Complete!';
   document.getElementById('final-msg').textContent=msg;
   show('end-screen');
+  if (total) playSound('end');
   if(pct>=.7) for(let i=0;i<80;i++) setTimeout(launchConfettiPiece,i*45);
 
   // Save wrong answers to bank + persist session
@@ -4783,6 +4862,7 @@ function endTest() {
   if (wrongQs.length) saveWrongAnswers(wrongQs);
 
   showTestResults(data);
+  if (answered) playSound('end');
 }
 
 function showTestResults(data) {
@@ -6261,7 +6341,7 @@ async function loadAppData() {
   // Expose for tests
   window._mcapData  = { PASSAGES, LESSON_MAP, PIN_CORRECT, DOMAIN_COUNTS, studentGrade,
                         SPELLING_DOMAINS, domainsFor, endPraise, PRAISE_TIERS, _normSpelling, _editDistance, gradeNumeric, gradeAnswer, parseAnswer, scratchHTML, _solutionText,
-                        arrangeQuestions, storyResting, newStoryCount, _mergeReads,
+                        arrangeQuestions, storyResting, newStoryCount, _mergeReads, SOUNDS, pickSound,
                         spellingParts, letterMarks, spellingSentence,
                         // offline layer (#75) - exported so the suite can drive it
                         _isDbUrl, _permanent, syncOutbox, odbAll, odbPut, odbDel, _rawFetch,
