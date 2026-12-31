@@ -244,7 +244,9 @@
 
     /* Light / dark. Icon only, so the bar still fits a phone. */
     .theme-btn { padding:7px 11px; margin-left:2px; border-left:1px solid var(--line); border-radius:0; }
-    .theme-btn:last-child { margin-left:0; border-left:none; border-radius:0 40px 40px 0; }
+    .theme-btn + .theme-btn { margin-left:0; border-left:none; }
+    .theme-btn:last-child { border-radius:0 40px 40px 0; }
+    @media (max-width: 470px) { .theme-btn { padding:8px 9px; } }
     .theme-btn .ico { margin:0; }
 
     /* ── SUBJECT TOGGLE ── */
@@ -833,6 +835,27 @@
     .reading-body p { margin-bottom:10px; }
     .para-num { font-weight:800; color:var(--tx); margin-right:6px; font-size:.85rem; }
     .reading-actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+
+    /* ── IDEA BOARD ── */
+    #idea-modal { display:none; position:fixed; inset:0; z-index:7000; padding:16px; overflow-y:auto; background:rgba(0,0,0,.6); }
+    #idea-modal.open { display:flex; }
+    .idea-card { width:100%; max-width:620px; margin:auto; padding:22px; background:var(--surface); border-radius:var(--r2, 18px); color:var(--tx); }
+    .idea-head { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+    .idea-card h2 { margin:0; font-family:var(--f-disp); font-size:1.4rem; }
+    .idea-card h3 { margin:22px 0 0; font-size:.95rem; }
+    .idea-card textarea { width:100%; min-height:90px; margin-top:6px; padding:12px; border:1.5px solid var(--line-strong); border-radius:var(--r1);
+      background:var(--surface); color:var(--tx); font:500 1rem/1.5 var(--f-body); resize:vertical; }
+    .idea-shot { position:relative; margin-top:10px; }
+    .idea-shot img, .wsp img.idea-pic { display:block; max-width:100%; max-height:320px; border:1px solid var(--line); border-radius:var(--r1); }
+    .idea-shot img { max-height:170px; }
+    .idea-card .ib-actions button { font-family:var(--f-body); }
+    .idea-card .ib-actions button[aria-pressed="true"] { border-color:var(--acc); background:var(--acc-soft); color:var(--acc); }
+    .idea-row { padding:12px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; white-space:pre-wrap; }
+    .idea-row:last-child { border-bottom:none; }
+    .idea-tag { display:inline-block; margin-right:8px; padding:2px 10px; border-radius:20px; background:var(--surface-2); color:var(--tx-2); font-size:.78rem; font-weight:700; white-space:nowrap; }
+    .idea-tag.yes, .idea-tag.built { background:var(--ok-soft); color:var(--ok); }
+    .idea-note { margin-top:6px; padding-left:10px; border-left:3px solid var(--line-strong); font-size:.92rem; color:var(--tx-2); }
+    .idea-row .scratch-saved, .wsp .scratch-saved { white-space:normal; }
 
     /* ── STORY MODAL (view story during questions) ── */
     #story-modal {
@@ -1547,6 +1570,9 @@
     <path d="M4.5 19.5l1-4.2L16.2 4.6a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.7 18.5z"/>
     <path d="M14.2 6.6l3.2 3.2"/>
   </symbol>
+  <symbol id="ic-idea" viewBox="0 0 24 24">
+    <path d="M9 17.5h6M10 20.5h4M8.5 14.5a6 6 0 1 1 7 0c-.6.5-.8 1.2-.8 3H9.3c0-1.8-.2-2.5-.8-3Z"/>
+  </symbol>
   <symbol id="ic-mute" viewBox="0 0 24 24">
     <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>
   </symbol>
@@ -1580,6 +1606,7 @@
        PIN, which #81 removed; without this a parent who pressed Back to App
        - which uploading does on its own - could not return. -->
   <button class="section-btn hidden" id="sec-btn-parent" onclick="enterParentMode()"><svg class="ico" aria-hidden="true"><use href="#ic-rl"></use></svg><span class="sec-label">Parent</span></button>
+  <button class="section-btn theme-btn" id="idea-btn" aria-label="My ideas" title="Send an idea" onclick="openIdeas()"><svg class="ico" aria-hidden="true"><use href="#ic-idea"></use></svg></button>
   <button class="section-btn theme-btn" id="theme-btn" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode" onclick="toggleTheme()"><svg class="ico" aria-hidden="true"><use href="#ic-moon"></use></svg></button>
   <button class="section-btn theme-btn" id="sound-btn" role="switch" aria-checked="true" aria-label="Sounds" title="Turn sounds off" onclick="toggleSound()"><svg class="ico" aria-hidden="true"><use href="#ic-sound"></use></svg></button>
 </nav>
@@ -2041,6 +2068,13 @@
       <div id="ws-pending"></div>
     </div>
 
+    <!-- Ideas Jaden sent from the idea board. Nothing is built from these on
+         its own: a yes puts one on the list for the next working session. -->
+    <div class="parent-dash-card">
+      <div class="parent-section-title"><svg class="ico" aria-hidden="true"><use href="#ic-idea"></use></svg>Jaden's Ideas</div>
+      <div id="parent-ideas"></div>
+    </div>
+
     <!-- Books Jaden has asked for. One yes covers every story for that book. -->
     <div class="parent-dash-card">
       <div class="parent-section-title"><svg class="ico" aria-hidden="true"><use href="#ic-books"></use></svg>Reading Stories</div>
@@ -2147,6 +2181,26 @@
 </div>
 
 
+<div id="idea-modal" role="dialog" aria-modal="true" aria-labelledby="idea-title">
+  <div class="idea-card">
+    <div class="idea-head"><h2 id="idea-title">Got an idea?</h2>
+      <button class="btn btn-outlined" style="padding:7px 16px;font-size:.85rem" onclick="closeIdeas()">Close</button></div>
+    <label for="idea-text">What should we add or change?</label>
+    <textarea id="idea-text" maxlength="2000"></textarea>
+    <div class="ib-actions">
+      <button type="button" id="idea-talk" class="hidden" aria-pressed="false" onclick="toggleIdeaTalk()">Talk</button>
+      <button type="button" id="idea-draw" aria-pressed="false" onclick="toggleIdeaDraw()">Draw</button>
+      <button type="button" id="idea-shot" aria-pressed="false" onclick="toggleIdeaShot()">Add a picture of my screen</button>
+      <input type="file" id="idea-file" accept="image/*" class="hidden" onchange="ideaFile(this)">
+    </div>
+    <div class="pad hidden" id="idea-pad"></div>
+    <div class="idea-shot hidden" id="idea-shot-box"><img id="idea-shot-img" alt="The picture that will be sent"></div>
+    <div class="parent-error" id="idea-msg" role="status"></div>
+    <button class="btn btn-primary" id="idea-send" onclick="sendIdea()">Send to Dad</button>
+    <h3 id="idea-list-title">My ideas</h3>
+    <div id="idea-list"></div>
+  </div>
+</div>
 <div id="loading-overlay" style="position:fixed;inset:0;z-index:10000;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px;">
   <div style="font-size:2.5rem;">📚</div>
   <div style="font-size:1.1rem;font-weight:700;color:var(--tx-2);">Loading questions…</div>
@@ -2557,6 +2611,251 @@ async function refreshReading() {
   } catch (e) { /* keep what is already loaded */ }
 }
 
+// ── IDEA BOARD ────────────────────────────────────────────────────────
+// Opens over whatever he is doing, so sending an idea never ends a session.
+// The public key can add an idea but not read them all (migration 015), so
+// this device remembers the ids it sent and asks for those.
+const IDEA_STATUS = { waiting: 'Waiting for internet', sent: 'Sent', yes: 'Dad said yes', later: 'Not now', no: 'No', built: "It's in the app!" };
+let _ideaPad = null, _ideaShot = '', _ideaPage = null, _ideaTalk = null;
+
+function _sentIdeas() { try { return JSON.parse(localStorage.getItem('ask_ideas')) || []; } catch (e) { return []; } }
+
+function openIdeas() {
+  _ideaPage = _copyPage();                       // before this covers it
+  _ideaPad = _ideaPad || makePad(document.getElementById('idea-pad'));
+  document.getElementById('idea-talk').classList.toggle('hidden', !(window.SpeechRecognition || window.webkitSpeechRecognition));
+  document.getElementById('idea-modal').classList.add('open');
+  _ideaSay('');
+  renderIdeas();
+}
+function closeIdeas() {                          // what he wrote stays until it is sent
+  _ideaTalk?.stop();
+  document.getElementById('idea-modal').classList.remove('open');
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('idea-modal').classList.contains('open')) closeIdeas();
+});
+function _ideaSay(t, bad) {
+  const el = document.getElementById('idea-msg');
+  el.textContent = t; el.className = 'parent-error ' + (bad ? 'err' : 'ok');
+}
+function _ideaPressed(id, on) { document.getElementById(id).setAttribute('aria-pressed', String(on)); }
+
+function toggleIdeaDraw(on = document.getElementById('idea-pad').classList.contains('hidden')) {
+  document.getElementById('idea-pad').classList.toggle('hidden', !on);
+  _ideaPressed('idea-draw', on);
+}
+
+// Speech uses the browser's own recognizer. In Chrome that sends the audio to
+// Google, so it only ever listens after he presses Talk.
+function toggleIdeaTalk() {
+  if (_ideaTalk) return _ideaTalk.stop();
+  const box = document.getElementById('idea-text');
+  const r = _ideaTalk = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+  const done = (msg, bad) => {
+    if (_ideaTalk !== r) return;
+    _ideaTalk = null;
+    document.getElementById('idea-talk').textContent = 'Talk';
+    _ideaPressed('idea-talk', false); _ideaSay(msg || '', bad);
+  };
+  r.lang = 'en-US'; r.continuous = true;
+  r.onresult = (e) => {
+    for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) {
+      box.value = (box.value.trim() + ' ' + e.results[i][0].transcript.trim()).trim().slice(0, 2000);
+    }
+  };
+  r.onerror = (e) => done(e.error === 'no-speech' ? "I didn't hear anything. Try again." :
+    e.error === 'network' ? 'Talking needs the internet. You can type it.' : "Talking isn't working here. You can type it.", true);
+  r.onend = () => done();
+  try { r.start(); } catch (e) { return done("Talking isn't working here. You can type it.", true); }
+  document.getElementById('idea-talk').textContent = 'Stop talking';
+  _ideaPressed('idea-talk', true); _ideaSay('Listening...');
+}
+
+/** A copy of the page as it looks now, to turn into a picture if he adds one. */
+function _copyPage() {
+  try {
+    const live = document.body, copy = live.cloneNode(true);
+    const pair = (sel, fn) => { const a = live.querySelectorAll(sel), b = copy.querySelectorAll(sel); a.forEach((x, i) => fn(x, b[i])); };
+    pair('input', (a, b) => { b.setAttribute('value', a.type === 'password' ? '' : a.value); });
+    pair('textarea', (a, b) => { b.textContent = a.value; });
+    pair('canvas', (a, b) => {
+      const i = document.createElement('img');
+      try { i.src = a.toDataURL(); } catch (e) {}
+      i.style.cssText = `display:block;width:${a.clientWidth}px;height:${a.clientHeight}px`;
+      b.replaceWith(i);
+    });
+    copy.querySelectorAll('script, iframe, video, .hidden, #idea-modal, #parent-mode, #loading-overlay, #pin-gate, #syncChip').forEach(x => x.remove());
+    return { copy, w: innerWidth, h: innerHeight, y: scrollY, theme: document.documentElement.dataset.theme || '' };
+  } catch (e) { return null; }
+}
+/** That copy as a JPEG, or '' where the browser won't allow it. */
+async function _pagePicture(p) {
+  if (!p) return '';
+  try {
+    const css = [...document.querySelectorAll('style')].map(x => x.textContent).join('\n');
+    const text = new XMLSerializer();
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent = css + `\nbody{margin:0;position:absolute;left:0;top:-${p.y}px;width:${p.w}px;box-sizing:border-box}*{animation:none!important;transition:none!important}`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${p.w}" height="${p.h}"${p.theme ? ` data-theme="${_esc(p.theme)}"` : ''}>` +
+      `${text.serializeToString(style)}<foreignObject width="100%" height="100%">${text.serializeToString(p.copy)}</foreignObject></svg>`;
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#fff';
+    return _jpeg(img, p.w, p.h, bg);
+  } catch (e) { return ''; }
+}
+function _jpeg(img, w, h, bg = '#fff') {
+  for (const side of [1200, 900, 600]) {
+    const k = Math.min(1, side / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const out = c.toDataURL('image/jpeg', .8);
+    if (out.length < 480000) return out;
+  }
+  return '';
+}
+function _setIdeaShot(url) {
+  _ideaShot = url;
+  document.getElementById('idea-shot-box').classList.toggle('hidden', !url);
+  document.getElementById('idea-shot-img').src = url || 'data:,';
+  document.getElementById('idea-shot').textContent = url ? 'Take the picture off' : 'Add a picture of my screen';
+  _ideaPressed('idea-shot', !!url);
+}
+async function toggleIdeaShot() {
+  if (_ideaShot) return _setIdeaShot('');
+  const url = await _pagePicture(_ideaPage);
+  if (url) return _setIdeaShot(url);
+  _ideaSay('Pick a screenshot to send.');        // this browser can't take one itself
+  document.getElementById('idea-file').click();
+}
+function ideaFile(input) {
+  const f = input.files[0]; input.value = '';
+  if (!f) return;
+  const img = new Image(), u = URL.createObjectURL(f);
+  img.onload = () => { _setIdeaShot(_jpeg(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(u); _ideaSay(''); };
+  img.onerror = () => { URL.revokeObjectURL(u); _ideaSay("That picture didn't work. Try another one.", true); };
+  img.src = u;
+}
+
+async function sendIdea() {
+  const box = document.getElementById('idea-text'), btn = document.getElementById('idea-send');
+  _ideaTalk?.stop();
+  const drawn = document.getElementById('idea-pad').classList.contains('hidden') ? '' : _ideaPad.text;
+  const row = { id: crypto.randomUUID(), student: 'Jaden', body: box.value.trim().slice(0, 2000),
+                ...(drawn ? { drawing: drawn } : {}), ...(_ideaShot ? { shot: _ideaShot } : {}) };
+  if (!row.body && !drawn && !_ideaShot) return _ideaSay('Type, talk or draw your idea first.', true);
+  btn.disabled = true;
+  let queued = false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/ideas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}`, 'Prefer': 'return=minimal' },
+      body: JSON.stringify(row),
+    });
+    if (!res.ok) {
+      const why = (await res.json().catch(() => ({}))).message || '';
+      return _ideaSay(/lot of ideas/.test(why) ? "That's a lot of ideas for one day! Send this one tomorrow." : "That didn't send. Try again.", true);
+    }
+    queued = res.status === 202;
+  } catch (e) { return _ideaSay("That didn't send. Try again.", true); }
+  finally { btn.disabled = false; }
+  try {
+    localStorage.setItem('ask_ideas', JSON.stringify([{ id: row.id, body: row.body, drawing: drawn.slice(0, 8000) === drawn ? drawn : '', at: Date.now() }, ..._sentIdeas()].slice(0, 60)));
+    localStorage.setItem('ask_idea_mail', '1');
+  } catch (e) {}
+  box.value = ''; _setIdeaShot(''); toggleIdeaDraw(false); _ideaPad.reset(() => {});
+  _ideaSay(queued ? "Saved! It will send when you're back online." : 'Sent to Dad!');
+  tellDad();
+  renderIdeas();
+}
+
+/** Ask the server to email Dad. It decides what is owed; this only knocks. */
+async function tellDad() {
+  if (navigator.onLine === false || window.top !== window) return;   // the test page runs the app in a frame
+  try {
+    if (!localStorage.getItem('ask_idea_mail')) return;
+    if ((await odbAll('outbox') || []).some(x => /\/ideas$/.test(x.url))) return;   // not sent yet: the sync asks again
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/idea-email`, { method: 'POST' });
+    if (res.ok && (await res.json()).ok) localStorage.removeItem('ask_idea_mail');
+  } catch (e) { /* next time */ }
+}
+
+function ideaRowHTML(i) {
+  const st = IDEA_STATUS[i.status] ? i.status : 'sent';
+  return `<div class="idea-row"><span class="idea-tag ${st}">${IDEA_STATUS[st]}</span>${_esc(i.body || (i.drawing ? 'A drawing' : 'A picture'))}` +
+    (i.note ? `<div class="idea-note"><b>Dad:</b> ${_esc(i.note)}</div>` : '') + '</div>';
+}
+async function renderIdeas() {
+  const mine = _sentIdeas();
+  let got = [];
+  if (mine.length) try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/my_ideas?ids={${mine.map(i => i.id).join(',')}}`,
+      { headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` } });
+    if (res.ok) got = await res.json();
+  } catch (e) { /* offline: show what this device remembers */ }
+  document.getElementById('idea-list-title').classList.toggle('hidden', !mine.length);
+  document.getElementById('idea-list').innerHTML =
+    mine.map(m => ideaRowHTML(got.find(g => g.id === m.id) || { ...m, status: 'waiting' })).join('');
+}
+
+// Parent Dashboard: every idea, new ones first.
+async function renderParentIdeas(msg = '') {
+  const host = document.getElementById('parent-ideas'), token = await _parentToken();
+  let ideas = null;
+  if (token) try {
+    const res = await _rawFetch(`${SUPABASE_URL}/rest/v1/ideas?student=eq.Jaden&select=id,body,drawing,has_shot,status,note,created_at&order=created_at.desc&limit=100`,
+      { headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${token}` } });
+    if (res.ok) ideas = await res.json();
+  } catch (e) {}
+  const err = msg ? `<div class="parent-error err">${_esc(msg)}</div>` : '';
+  if (!ideas) { host.innerHTML = `<p class="wsp-sub">Ideas couldn't load. Check the connection and open the dashboard again.</p>${err}`; return; }
+  host.innerHTML = (parentIdeasHTML(ideas) || `<p class="wsp-sub">No ideas yet. Jaden can send one with the light bulb at the top of the app.</p>`) + err;
+}
+function parentIdeasHTML(ideas) {
+  const row = (i) => {
+    const id = _esc(i.id), b = (st, label) => i.status === st ? '' :
+      `<button ${st === 'yes' && i.status === 'sent' ? 'class="ib-primary"' : ''} onclick="answerIdea('${id}','${st}')">${label}</button>`;
+    return `<div class="wsp"><div style="white-space:pre-wrap;overflow-wrap:anywhere">${_esc(i.body || (i.drawing ? 'A drawing' : 'A picture'))}</div>
+      <div class="wsp-sub">${new Date(i.created_at).toLocaleDateString()} · ${i.status === 'sent' ? 'Waiting for your answer' : _esc(IDEA_STATUS[i.status])}</div>
+      ${scratchHTML('', i.drawing).replace('Scratch work', 'Drawing')}
+      ${i.has_shot ? `<div class="ib-actions"><button onclick="showIdeaShot('${id}', this)">Show picture</button></div>` : ''}
+      <input class="parent-input" style="margin-top:9px;width:100%" id="idea-note-${id}" maxlength="500" aria-label="Note back to Jaden" placeholder="Note back to Jaden (optional)" value="${_esc(i.note || '')}">
+      <div class="ib-actions">${b('yes', 'Yes')}${b('later', 'Not now')}${b('no', 'No')}${i.status === 'yes' ? b('built', "It's in the app") : ''}${
+        i.status === 'sent' ? '' : `<button onclick="answerIdea('${id}','${_esc(i.status)}')">Save note</button>`}</div></div>`;
+  };
+  const wait = ideas.filter(i => i.status === 'sent'), done = ideas.filter(i => i.status !== 'sent');
+  return wait.map(row).join('') + (done.length ? `<details style="margin-top:10px"><summary>Answered (${done.length})</summary>${done.map(row).join('')}</details>` : '');
+}
+async function showIdeaShot(id, btn) {
+  const token = await _parentToken();
+  try {
+    const res = await _rawFetch(`${SUPABASE_URL}/rest/v1/ideas?id=eq.${encodeURIComponent(id)}&select=shot`,
+      { headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${token}` } });
+    const src = (await res.json())[0].shot;
+    const img = new Image();
+    img.className = 'idea-pic'; img.alt = 'The screen Jaden was on'; img.src = src;
+    btn.replaceWith(img);
+  } catch (e) { btn.textContent = "Couldn't load it. Try again"; }
+}
+async function answerIdea(id, status) {
+  const note = document.getElementById(`idea-note-${id}`).value.trim() || null;
+  const token = await _parentToken();
+  if (!token) return renderParentIdeas('Your sign-in has ended. Sign in again to answer.');
+  let ok = false;
+  try {
+    const res = await _rawFetch(`${SUPABASE_URL}/rest/v1/ideas?id=eq.${encodeURIComponent(id)}&select=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON, Authorization: `Bearer ${token}`, Prefer: 'return=representation' },
+      body: JSON.stringify({ status, note }),
+    });
+    ok = res.ok && (await res.json()).length === 1;   // no row back means the database refused
+  } catch (e) {}
+  await renderParentIdeas(ok ? '' : "That didn't save. Check the connection and try again.");
+}
+
 // ── SCHOOL BOOKS ──────────────────────────────────────────────────────
 // Jaden asks for a book, a parent says yes once, and the server writes
 // original stories at that book's level. What he types is never trusted: it
@@ -2836,6 +3135,7 @@ async function syncOutbox() {
   } finally {
     _syncing = false;
     _renderSyncChip();
+    tellDad();   // an idea may have just gone out
   }
 }
 
@@ -2899,7 +3199,7 @@ function startOffline() {
   _renderSyncChip();
   syncOutbox();
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1200));
-  idle(() => { prewarmOffline(); topUpStories(); });
+  idle(() => { prewarmOffline(); topUpStories(); tellDad(); });
 }
 
 let testMode        = false;
@@ -3930,7 +4230,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
   const screen = document.getElementById('question-screen'), t = e.target;
   if (screen.offsetParent === null || !(t === document.body || screen.contains(t))) return;
-  if (document.querySelector('#story-modal.open, #video-modal.open')) return;
+  if (document.querySelector('#story-modal.open, #video-modal.open, #idea-modal.open')) return;
   const opt = t.closest('.option');
   if (e.repeat && !t.matches('input, textarea')) { e.preventDefault(); return; }
   if (opt && (e.key === ' ' || !_hasAnswer())) { e.preventDefault(); opt.click(); return; }
@@ -6166,6 +6466,7 @@ function enterParentMode() {
   document.getElementById('parent-mode').classList.add('visible');
   renderWorksheetUpload();
   renderPendingWorksheets();
+  renderParentIdeas();
   renderParentBooks();
   renderWorksheetHistory();
   _showParentDash();
@@ -6579,7 +6880,7 @@ async function loadAppData() {
   // Expose for tests
   window._mcapData  = { PASSAGES, LESSON_MAP, PIN_CORRECT, DOMAIN_COUNTS, studentGrade,
                         SPELLING_DOMAINS, domainsFor, endPraise, PRAISE_TIERS, _normSpelling, _editDistance, gradeNumeric, gradeAnswer, parseAnswer, scratchHTML, _solutionText,
-                        arrangeQuestions, storyResting, newStoryCount, _mergeReads, SOUNDS, pickSound, drawingSVG, parseDrawing, rubOut,
+                        arrangeQuestions, storyResting, newStoryCount, _mergeReads, SOUNDS, pickSound, drawingSVG, parseDrawing, rubOut, ideaRowHTML, parentIdeasHTML,
                         spellingParts, letterMarks, spellingSentence,
                         // offline layer (#75) - exported so the suite can drive it
                         _isDbUrl, _permanent, syncOutbox, odbAll, odbPut, odbDel, _rawFetch,

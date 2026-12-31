@@ -29,3 +29,8 @@ verify_jwt = false
 # no input, and claim_story_run() in the database enforces every limit.
 [functions.story-generate]
 verify_jwt = false
+
+# idea-email: called by the app, where Jaden has no account. It takes no
+# input, and claim_idea_emails() in the database enforces every limit.
+[functions.idea-email]
+verify_jwt = false

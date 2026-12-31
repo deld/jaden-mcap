@@ -1068,6 +1068,64 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
     return 'topic, status and escaping';
   });
 
+  suite('💡 Idea board (iframe)');
+
+  await test('The public key can send an idea, but not answer it or read the others', async () => {
+    const id = crypto.randomUUID(), send = (body) => db('ideas', { method:'POST', body: JSON.stringify({ student:'__test__', ...body }) });
+    const mail = (await (await db('rpc/claim_idea_emails', { method:'POST', body:'{}' })).text());
+    try {
+      assert((await send({ id, body:'A test idea' })).ok, 'could not send');
+      assert(!(await send({ body:'x', status:'yes' })).ok, 'sent as already approved');
+      assert(!(await send({ body:'x', note:'hi' })).ok, 'sent with a note from Dad');
+      assert(!(await send({ body:'  ' })).ok, 'an empty idea');
+      assert(!(await send({ body:'x'.repeat(2001) })).ok, 'an over-long idea');
+      assert(!(await send({ shot:'data:image/svg+xml;base64,AAAA' })).ok, 'a picture that is not a JPEG');
+      assert(!(await send({ shot:'data:image/jpeg;base64,AA" onerror="x' })).ok, 'a picture carrying markup');
+      const up = await db(`ideas?id=eq.${id}`, { method:'PATCH', headers:{ ...HEADERS, Prefer:'return=representation' }, body:'{"status":"yes"}' });
+      assert(!up.ok || (await up.json()).length === 0, 'answered with the public key');
+      const all = await (await db('ideas?select=student')).json();
+      assert(all.length === 1 && all[0].student === '__test__', 'read ideas that are not tests');
+      const got = await (await db(`rpc/my_ideas?ids={${id}}`)).json();
+      assert(got.length === 1 && got[0].status === 'sent' && !('shot' in got[0]), 'cannot see the status of its own idea');
+      assert(!/"id"/.test(mail), 'could read the email list');
+    } finally { await db('ideas?student=eq.__test__', { method:'DELETE' }); }
+    return 'only a parent can answer';
+  });
+
+  await test('An idea with words, a drawing and the screen sends, and offline ones wait', async () => {
+    const w = appIframe, keep = ['ask_ideas', 'ask_idea_mail'].map(k => [k, w.localStorage.getItem(k)]);
+    const real = w.fetch, sent = []; let reply = 201;
+    try {
+      w.localStorage.removeItem('ask_ideas');
+      w.fetch = (u, o) => /\/rest\/v1\/ideas$/.test(u) ? (sent.push(JSON.parse(o.body)), Promise.resolve(new w.Response(null, { status: reply })))
+        : /my_ideas/.test(u) ? Promise.resolve(new w.Response(reply === 202 ? '[]' : JSON.stringify([{ id: sent[0].id, body:'<i>hi</i>', status:'later', note:'<b>Soon</b>' }]))) : real(u, o);
+      w.eval('openIdeas()');
+      await w.eval('sendIdea()');
+      assert(sent.length === 0, 'sent nothing at all');
+      aDoc.getElementById('idea-text').value = '<i>hi</i>';
+      w.eval('toggleIdeaDraw(true)');
+      const c = aDoc.querySelector('#idea-pad canvas'), b = c.getBoundingClientRect();
+      for (const [t, x] of [['pointerdown', 10], ['pointermove', 60], ['pointerup', 60]]) c.dispatchEvent(new w.PointerEvent(t, { pointerId: 3, clientX: b.left + x, clientY: b.top + 20, bubbles: true }));
+      await w.eval('toggleIdeaShot()');
+      await w.eval('sendIdea()'); await new Promise(r => setTimeout(r, 50));
+      assert(sent.length === 1 && sent[0].body === '<i>hi</i>' && JSON.parse(sent[0].drawing).length === 1, 'words or drawing missing');
+      assert(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(sent[0].shot) && sent[0].shot.length < 500000, 'no picture of the screen');
+      const list = aDoc.getElementById('idea-list');
+      assert(list.textContent.includes('Not now') && list.textContent.includes('<b>Soon</b>') && !list.querySelector('i, .idea-note b + b'), 'status or note wrong, or not escaped');
+      assert(aDoc.getElementById('idea-text').value === '' && !w.eval('_ideaShot'), 'form not cleared');
+      reply = 202;
+      w.localStorage.removeItem('ask_ideas');
+      aDoc.getElementById('idea-text').value = 'later'; await w.eval('sendIdea()'); await new Promise(r => setTimeout(r, 50));
+      assert(list.textContent.includes('Waiting for internet'), 'offline idea not shown as waiting');
+      const dash = appData.parentIdeasHTML([{ id:'a', body:'<img src=x>', status:'sent', created_at:'2026-01-01' }, { id:'b', body:'', drawing:'[[0,1,2,3,4]]', status:'yes', note:'"><script>', created_at:'2026-01-01' }]);
+      assert(!dash.includes('<img src=x>') && !dash.includes('<script>') && dash.includes('Not now') && dash.includes("It's in the app") && dash.includes('<svg'), 'dashboard wrong');
+    } finally {
+      w.fetch = real; w.eval('closeIdeas()');
+      for (const [k, v] of keep) v === null ? w.localStorage.removeItem(k) : w.localStorage.setItem(k, v);
+    }
+    return 'sent, waiting, escaped';
+  });
+
   suite('🖍️ Drawing scratchpad (iframe)');
 
   await test('Rubbing out splits a line, and saved drawings can only be numbers', async () => {
