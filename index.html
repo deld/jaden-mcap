@@ -706,6 +706,7 @@
       .work-row.split { display:grid; grid-template-columns:300px 1fr; gap:22px; align-items:start; }
       .work-row.split .scratch { margin-top:6px; }
       .work-row.split #scratch-input { min-height:206px; }
+      .work-row.split .pad:not(.big) canvas { height:206px; }
       #question-screen.has-passage .work-row.split { display:block; }
     }
 
@@ -729,6 +730,34 @@
     .scratch-saved b { display:block; font-size:.68rem; letter-spacing:.05em; text-transform:uppercase; margin-bottom:3px; }
     .scratch-saved pre { font-family:var(--f-num); white-space:pre-wrap; overflow-wrap:anywhere; color:var(--tx); margin:0; }
     .sd-row .scratch-saved { grid-column:2 / -1; margin-top:2px; }
+    .scratch-saved svg { display:block; width:100%; max-width:460px; max-height:380px; background:var(--surface); border-radius:var(--r1); }
+    .scratch-saved pre + svg { margin-top:8px; }
+
+    /* Draw / Type, and the drawing pad (also used by the idea board) */
+    .seg { display:inline-flex; border:1.5px solid var(--line-strong); border-radius:20px; overflow:hidden; margin-top:8px; }
+    #scratch-area { position:relative; }
+    #scratch-area .seg { position:absolute; right:0; top:0; margin:0; }
+    .seg button { padding:7px 16px; border:none; background:transparent; color:var(--tx-2); font:700 .82rem var(--f-body); cursor:pointer; }
+    .seg button[aria-pressed="true"] { background:var(--acc); color:var(--acc-on); }
+    .seg button.has::after { content:''; display:inline-block; width:6px; height:6px; margin-left:6px; border-radius:50%; background:currentColor; vertical-align:middle; }
+    .pad { margin-top:8px; border:1.5px solid var(--line-strong); border-radius:var(--r1); background:var(--surface); overflow:hidden; }
+    .pad canvas { display:block; width:100%; height:240px; touch-action:none; cursor:crosshair; -webkit-user-select:none; user-select:none; }
+    .pad-tools { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px; background:var(--surface-2); border-bottom:1px solid var(--line); }
+    .pad-tools button { min-width:38px; height:38px; padding:0 9px; border:1.5px solid transparent; border-radius:var(--r1); background:transparent;
+      color:var(--tx-2); font:700 .8rem var(--f-body); cursor:pointer; touch-action:manipulation; }
+    .pad-tools button:hover { background:var(--acc-soft); }
+    .pad-tools button[aria-pressed="true"] { border-color:var(--acc); background:var(--acc-soft); color:var(--acc); }
+    .pad-tools .pen i { display:block; width:18px; height:18px; margin:auto; border-radius:50%; }
+    .pad-tools .gap { flex:1; }
+    .pad-note { padding:6px 12px; font-size:.82rem; font-weight:600; color:var(--warn); }
+    .pad-q { display:none; padding:10px 14px; max-height:24vh; overflow:auto; font-size:1rem; line-height:1.45; color:var(--tx); background:var(--surface); border-bottom:1px solid var(--line); }
+    .pad.off .pad-tools { opacity:.45; pointer-events:none; }   /* kept in place so Submit doesn't move */
+    .pad.off canvas { cursor:default; touch-action:auto; }
+    .pad.big { position:fixed; inset:0; z-index:9500; margin:0; border:none; border-radius:0; display:flex; flex-direction:column; }
+    .pad.big canvas { flex:1; height:auto; min-height:0; }
+    .pad.big .pad-q:not(:empty) { display:block; }
+    :root { --pen-0:#1c2a23; --pen-1:#1d5fc4; --pen-2:#c42f2f; --pen-3:#15803d; }
+    :root[data-theme="ember"] { --pen-0:#f4eefc; --pen-1:#7db4ff; --pen-2:#ff8a80; --pen-3:#6fdc9a; }
     .numeric-input {
       padding:12px 14px; font-size:1.4rem; border:2px solid var(--line-strong);
       border-radius:var(--r1); width:100%; max-width:330px; text-align:center; font-weight:600;
@@ -1652,6 +1681,11 @@
         <div class="scratch" id="scratch-area">
           <button type="button" class="scratch-toggle" id="scratch-toggle" aria-expanded="false" aria-controls="scratch-body" onclick="toggleScratch()"><svg class="ico" aria-hidden="true"><use href="#ic-pencil"></use></svg>Scratchpad</button>
           <div class="hidden" id="scratch-body">
+            <div class="seg" role="group" aria-label="Scratchpad kind">
+              <button type="button" id="scratch-draw-btn" onclick="setScratchMode('draw')">Draw</button>
+              <button type="button" id="scratch-type-btn" onclick="setScratchMode('type')">Type</button>
+            </div>
+            <div class="pad hidden" id="scratch-pad"></div>
             <textarea id="scratch-input" maxlength="2000" rows="6" placeholder="Work it out here. This is saved with your answer, but not graded."
                       autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Scratchpad"></textarea>
           </div>
@@ -3646,6 +3680,7 @@ async function selectGrade(grade) {
 }
 
 function show(id) {
+  if (id !== 'question-screen') _scratchPad?.lock();   // time can run out with the bigger pad open
   ['start-screen','grades-screen','classwork-screen','practice-screen','learn-screen','progress-screen',
    'reading-screen','question-screen','end-screen',
    'test-config-screen','test-results-screen','history-screen',
@@ -3909,6 +3944,7 @@ function _commitAnswer(q, ok) {
   answered = true;
   const time_ms = questionStartTime ? Date.now() - questionStartTime : null;
   q._scratch = document.getElementById('scratch-input').value.trim();
+  _scratchPad.lock();
   // A copy, because a timed session goes round the same questions again and
   // the second answer would overwrite the first one in the review.
   const seen = { ...q, options: q.options && [...q.options] };
@@ -4557,12 +4593,38 @@ function toggleScratch() {
   const open = document.getElementById('scratch-body').classList.contains('hidden');
   _showScratch(open);
   try { localStorage.setItem('ask_scratch', open ? 'open' : 'closed'); } catch (e) {}
-  if (open) document.getElementById('scratch-input').focus();
+  if (open && _scratchMode() === 'type') document.getElementById('scratch-input').focus();
 }
+// Draw or Type. A touch screen starts on Draw; after that each device keeps
+// whichever was used last. Switching only hides the other one.
+function _scratchMode() {
+  let m = null;
+  try { m = localStorage.getItem('ask_scratch_mode'); } catch (e) {}
+  return m || (navigator.maxTouchPoints > 0 ? 'draw' : 'type');
+}
+function setScratchMode(mode) {
+  try { localStorage.setItem('ask_scratch_mode', mode); } catch (e) {}
+  _syncScratchMode(mode);
+  if (mode === 'type') document.getElementById('scratch-input').focus({ preventScroll: true });
+}
+function _syncScratchMode(mode = _scratchMode()) {
+  const q = questions[currentQ] || {};
+  document.getElementById('scratch-pad').classList.toggle('hidden', mode !== 'draw');
+  document.getElementById('scratch-input').classList.toggle('hidden', mode !== 'type');
+  for (const [m, has] of [['draw', q._drawing], ['type', q._scratch]]) {
+    const b = document.getElementById(`scratch-${m}-btn`);
+    b.setAttribute('aria-pressed', String(m === mode));
+    b.classList.toggle('has', !!has && m !== mode);   // a dot: there is work on the other side
+  }
+}
+let _scratchPad = null;
 function _resetScratch(q) {
   const el = document.getElementById('scratch-input');
   el.value = ''; el.disabled = false;
-  q._scratch = '';
+  q._scratch = ''; q._drawing = '';
+  _scratchPad = _scratchPad || makePad(document.getElementById('scratch-pad'));
+  _scratchPad.reset(d => { q._drawing = d; }, () => document.getElementById('q-text').textContent);
+  _syncScratchMode();
   // Kept live so a question left unsubmitted still shows its work in review.
   el.oninput = () => { q._scratch = el.value.trim(); };
   // Copying the word down before spelling it would defeat the exercise.
@@ -4571,8 +4633,183 @@ function _resetScratch(q) {
   _showScratch(_scratchOpen(q));
 }
 /** Saved work, as shown in review and in the Parent Dashboard. */
-function scratchHTML(text) {
-  return text ? `<div class="scratch-saved"><b>Scratch work</b><pre>${_esc(text)}</pre></div>` : '';
+function scratchHTML(text, drawing) {
+  const svg = drawingSVG(drawing);
+  return text || svg ? `<div class="scratch-saved"><b>Scratch work</b>${text ? `<pre>${_esc(text)}</pre>` : ''}${svg}</div>` : '';
+}
+
+// ── Drawing pad ──────────────────────────────────────────────────────
+// Finger, stylus or mouse, whichever is used. A drawing is a list of strokes,
+// [pen, x, y, x, y, ...], on a sheet 1000 wide. See migration 014.
+const PENS = ['Dark', 'Blue', 'Red', 'Green'];
+const PAD_W = 1000, PAD_LINE = 6, PAD_RUB = 26, PAD_MAX = 50000;
+
+/** Strokes out of saved text. Numbers only, so nothing else can get through. */
+function parseDrawing(text) {
+  try {
+    const d = JSON.parse(text || '[]');
+    return Array.isArray(d) ? d.filter(s => Array.isArray(s) && s.length >= 3 && s.length % 2 && s.every(Number.isFinite)) : [];
+  } catch (e) { return []; }
+}
+function _strokePath(s) {
+  let d = `M${s[1]} ${s[2]}`;
+  if (s.length === 3) return d + 'h.1';                 // a dot
+  for (let i = 3; i < s.length; i += 2) d += `L${s[i]} ${s[i + 1]}`;
+  return d;
+}
+function _drawingBox(strokes) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of strokes) for (let i = 1; i < s.length; i += 2) {
+    x0 = Math.min(x0, s[i]); x1 = Math.max(x1, s[i]); y0 = Math.min(y0, s[i + 1]); y1 = Math.max(y1, s[i + 1]);
+  }
+  return [x0, y0, x1, y1];
+}
+function drawingSVG(text) {
+  const strokes = parseDrawing(text);
+  if (!strokes.length) return '';
+  const [x0, y0, x1, y1] = _drawingBox(strokes);
+  return `<svg viewBox="${x0 - 20} ${y0 - 20} ${Math.max(x1 - x0 + 40, 420)} ${y1 - y0 + 40}" preserveAspectRatio="xMinYMin meet" role="img" aria-label="Drawing" fill="none" stroke-width="${PAD_LINE}" stroke-linecap="round" stroke-linejoin="round">`
+    + strokes.map(s => `<path d="${_strokePath(s)}" stroke="var(--pen-${PENS[s[0]] ? s[0] : 0})"/>`).join('') + '</svg>';
+}
+/** What is left of the strokes after rubbing out a circle at x, y. */
+function rubOut(strokes, x, y, rad = PAD_RUB) {
+  const hit = (a, b) => (a - x) ** 2 + (b - y) ** 2 < rad * rad;
+  const out = [];
+  for (const s of strokes) {
+    const [bx0, by0, bx1, by1] = _drawingBox([s]);
+    if (x < bx0 - rad || x > bx1 + rad || y < by0 - rad || y > by1 + rad) { out.push(s); continue; }
+    let run = [s[0]], cut = false;
+    const end = () => { if (run.length >= 3) out.push(run); run = [s[0]]; };
+    const put = (a, b) => { if (hit(a, b)) { cut = true; end(); } else run.push(a, b); };
+    put(s[1], s[2]);
+    for (let i = 3; i < s.length; i += 2) {
+      // Long straight parts have few points, so step along them.
+      const ax = s[i - 2], ay = s[i - 1];
+      const near = x > Math.min(ax, s[i]) - rad && x < Math.max(ax, s[i]) + rad && y > Math.min(ay, s[i + 1]) - rad && y < Math.max(ay, s[i + 1]) + rad;
+      const n = near ? Math.max(1, Math.ceil(Math.hypot(s[i] - ax, s[i + 1] - ay) / 8)) : 1;
+      for (let k = 1; k <= n; k++) put(Math.round(ax + (s[i] - ax) * k / n), Math.round(ay + (s[i + 1] - ay) * k / n));
+    }
+    if (cut) end(); else out.push(s);
+  }
+  return out;
+}
+
+function makePad(host) {
+  host.innerHTML = `<div class="pad-q"></div><div class="pad-tools" role="group" aria-label="Drawing tools">
+      ${PENS.map((n, i) => `<button type="button" class="pen" data-t="${i}" aria-label="${n} pen" title="${n} pen"><i style="background:var(--pen-${i})"></i></button>`).join('')}
+      <button type="button" data-t="rub">Eraser</button><button type="button" data-a="undo">Undo</button><button type="button" data-a="clear">Clear</button>
+      <span class="gap"></span><button type="button" data-a="big">Bigger</button></div>
+    <canvas role="img" aria-label="Drawing pad"></canvas><div class="pad-note hidden" role="status"></div>`;
+  const cv = host.querySelector('canvas'), g = cv.getContext('2d'), note = host.querySelector('.pad-note');
+  let strokes = [], past = [], tool = 0, live = null, k = 1, locked = false, save = () => {}, title = () => '', penAt = 0;
+
+  const color = (i) => getComputedStyle(host).getPropertyValue(`--pen-${PENS[i] ? i : 0}`).trim();
+  function paint() {
+    const dpr = window.devicePixelRatio || 1;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+    g.lineCap = g.lineJoin = 'round'; g.lineWidth = PAD_LINE;
+    const ink = PENS.map((_, i) => color(i));
+    for (const s of strokes) { g.strokeStyle = ink[s[0]] || ink[0]; g.stroke(new Path2D(_strokePath(s))); }
+  }
+  // The sheet is as wide as the pad. If a drawing made on the bigger pad runs
+  // past the edge of this one, shrink it until it all shows.
+  function fit() {
+    const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (!w || !h) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const [, , x1, y1] = strokes.length ? _drawingBox(strokes) : [0, 0, 0, 0];
+    k = Math.min(w / Math.max(PAD_W, x1 + 10), h / Math.max(h * PAD_W / w, y1 + 10));
+    paint();
+  }
+  const tell = (t) => { note.textContent = t; note.classList.toggle('hidden', !t); };
+  function changed() { save(strokes.length ? JSON.stringify(strokes) : ''); }
+  function step() { past.push(strokes); if (past.length > 60) past.shift(); }
+  const at = (e) => { const b = cv.getBoundingClientRect(); const c = (v, max) => Math.round(Math.min(Math.max(v, 0), max) / k); return [c(e.clientX - b.left, b.width), c(e.clientY - b.top, b.height)]; };
+
+  function move(e) {
+    const [x, y] = at(e);
+    if (tool === 'rub') {
+      const [px, py] = live.at, n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / PAD_RUB));
+      for (let i = 1; i <= n; i++) strokes = rubOut(strokes, px + (x - px) * i / n, py + (y - py) * i / n);
+      live.at = [x, y];
+      return;
+    }
+    const s = live.s, lx = s[s.length - 2], ly = s[s.length - 1];
+    if (Math.hypot(x - lx, y - ly) >= 4) s.push(x, y);
+  }
+  cv.addEventListener('pointerdown', (e) => {
+    if (locked || live || e.button) return;
+    // A palm resting on the glass while the stylus is in use is not a drawing.
+    if (e.pointerType === 'pen') penAt = Date.now();
+    else if (e.pointerType === 'touch' && Date.now() - penAt < 3000) return;
+    e.preventDefault();
+    if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();   // put the keyboard away
+    if (tool !== 'rub' && JSON.stringify(strokes).length > PAD_MAX - 6000) { tell('This page is full. Rub something out or press Clear.'); return; }
+    tell('');
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    step();
+    const [x, y] = at(e);
+    live = { id: e.pointerId, at: [x, y] };
+    if (tool === 'rub') strokes = rubOut(strokes, x, y);
+    else { live.s = [tool, x, y]; strokes = [...strokes, live.s]; }
+    paint();
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!live || e.pointerId !== live.id) return;
+    const all = e.getCoalescedEvents?.() || [];
+    (all.length ? all : [e]).forEach(move);
+    if (live.s && live.s.length > 1200) { live.s = [tool, ...live.s.slice(-2)]; strokes = [...strokes, live.s]; }
+    paint();
+    if (live.s && strokes.length % 20 === 0 && JSON.stringify(strokes).length > PAD_MAX) stop();
+  });
+  function stop(e) {
+    if (!live || (e && e.pointerId !== live.id)) return;
+    live = null;
+    while (JSON.stringify(strokes).length > PAD_MAX) strokes = strokes.slice(0, -1);
+    paint(); changed();
+  }
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(ev, stop);
+
+  function setTool(t) {
+    tool = t;
+    host.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === String(t))));
+  }
+  // The bigger pad moves to the end of the page, so nothing can sit on top of it.
+  const home = document.createComment('pad');
+  function big(on) {
+    if (on === host.classList.contains('big')) return;
+    if (on) { host.replaceWith(home); document.body.append(host); } else home.replaceWith(host);
+    host.classList.toggle('big', on);
+    host.querySelector('[data-a="big"]').textContent = on ? 'Done' : 'Bigger';
+    host.querySelector('.pad-q').textContent = on ? title() : '';
+    fit();
+  }
+  host.querySelector('.pad-tools').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.t) return setTool(b.dataset.t === 'rub' ? 'rub' : +b.dataset.t);
+    if (b.dataset.a === 'big') return big(!host.classList.contains('big'));
+    if (b.dataset.a === 'undo') { if (!past.length) return; strokes = past.pop(); }
+    else { if (!strokes.length) return; step(); strokes = []; }   // Clear can be undone
+    tell(''); paint(); changed();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && host.classList.contains('big')) { e.stopPropagation(); big(false); } }, true);
+  new ResizeObserver(() => { if (!live) fit(); }).observe(cv);
+  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  setTool(0);
+
+  return {
+    /** A clean sheet. onSave gets the drawing as text after every change. */
+    reset(onSave, getTitle = () => '') {
+      live = null; strokes = []; past = []; save = onSave; title = getTitle; locked = false;
+      host.classList.remove('off'); tell(''); big(false); fit();
+      if (tool === 'rub') setTool(0);
+    },
+    lock() { stop(); locked = true; big(false); host.classList.add('off'); },
+    get text() { return strokes.length ? JSON.stringify(strokes) : ''; },
+  };
 }
 
 function updateScore(ok) {
@@ -5010,6 +5247,7 @@ function saveOneQuestionAttempt(q, correct, time_ms) {
       your_answer: yourAnswer || null, correct_answer: correctAnswer || null,
       correct, time_ms,
       ...(q._scratch ? { scratch: q._scratch.slice(0, 2000) } : {}),
+      ...(q._drawing ? { scratch_drawing: q._drawing } : {}),
     }),
   }).catch(() => {});
 
@@ -5322,7 +5560,7 @@ function _buildReview(answers, allQuestions, scrollToIdx) {
       <div class="review-q-text">${q.text.replace(/\n/g,'<br>')}</div>
       ${optionsHTML}
       ${noteHTML}
-      ${scratchHTML(q._scratch)}
+      ${scratchHTML(q._scratch, q._drawing)}
       ${hintHTML}
       ${solutionHTML}
       ${watchHTML}`;
@@ -6195,7 +6433,7 @@ function _renderDrillRows(rows, panel) {
       <div class="sd-q">${truncQ}${cat ? '<br>'+cat : ''}</div>
       <div class="sd-ans">${ansHtml}</div>
       <div class="sd-time">⏱ ${timeStr}</div>
-      ${scratchHTML(r.scratch)}
+      ${scratchHTML(r.scratch, r.scratch_drawing)}
     </div>`;
   }).join('');
 }
@@ -6214,7 +6452,7 @@ async function _expandSession(attemptId, btn) {
   btn.closest('.ps-row').insertAdjacentElement('afterend', panel);
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/question_attempts?attempt_id=eq.${attemptId}&order=created_at.asc&select=question_text,category,domain,your_answer,correct_answer,correct,time_ms,scratch`,
+      `${SUPABASE_URL}/rest/v1/question_attempts?attempt_id=eq.${attemptId}&order=created_at.asc&select=question_text,category,domain,your_answer,correct_answer,correct,time_ms,scratch,scratch_drawing`,
       { headers: { 'apikey': SUPABASE_ANON, 'Authorization': `Bearer ${SUPABASE_ANON}` } }
     );
     const rows = await res.json();
@@ -6341,7 +6579,7 @@ async function loadAppData() {
   // Expose for tests
   window._mcapData  = { PASSAGES, LESSON_MAP, PIN_CORRECT, DOMAIN_COUNTS, studentGrade,
                         SPELLING_DOMAINS, domainsFor, endPraise, PRAISE_TIERS, _normSpelling, _editDistance, gradeNumeric, gradeAnswer, parseAnswer, scratchHTML, _solutionText,
-                        arrangeQuestions, storyResting, newStoryCount, _mergeReads, SOUNDS, pickSound,
+                        arrangeQuestions, storyResting, newStoryCount, _mergeReads, SOUNDS, pickSound, drawingSVG, parseDrawing, rubOut,
                         spellingParts, letterMarks, spellingSentence,
                         // offline layer (#75) - exported so the suite can drive it
                         _isDbUrl, _permanent, syncOutbox, odbAll, odbPut, odbDel, _rawFetch,

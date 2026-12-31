@@ -1068,6 +1068,85 @@ create policy "Allow delete wrong_answers"  on wrong_answers for delete using (t
     return 'topic, status and escaping';
   });
 
+  suite('🖍️ Drawing scratchpad (iframe)');
+
+  await test('Rubbing out splits a line, and saved drawings can only be numbers', async () => {
+    const { rubOut, drawingSVG, parseDrawing } = appData;
+    const left = rubOut([[1, 0, 50, 400, 50], [2, 0, 300, 400, 300]], 200, 50, 26);
+    assert(left.length === 3, `expected 3 strokes, got ${left.length}`);
+    assert(left[0][0] === 1 && left[1][0] === 1 && left[2].length === 5, 'pen lost, or an untouched line changed');
+    assert(Math.max(...left[0].filter((_, i) => i % 2)) <= 176, 'not rubbed out far enough');
+    assert(rubOut([[0, 5, 5]], 6, 6).length === 0, 'a dot survived');
+    for (const bad of ['[["\\"/><script>",1,2]]', '[[0,1]]', '{"a":1}', 'nope', '', null]) {
+      assert(drawingSVG(bad) === '' && parseDrawing(bad).length === 0, `accepted ${bad}`);
+    }
+    assert(/^<svg /.test(drawingSVG('[[0,1,2,3,4]]')), 'a good drawing did not show');
+    return 'split, and safe';
+  });
+
+  await test('Draw and Type both stay, both save, and Submit locks them', async () => {
+    const w = appIframe, was = w.localStorage.getItem('ask_scratch_mode');
+    const pad = aDoc.getElementById('scratch-pad'), cv = pad.querySelector('canvas') || null;
+    const ev = (t, x, y, o = {}) => { const c = pad.querySelector('canvas'), b = c.getBoundingClientRect();
+      c.dispatchEvent(new w.PointerEvent(t, { pointerId: 7, clientX: b.left + x, clientY: b.top + y, bubbles: true, cancelable: true, pointerType: 'touch', ...o })); };
+    const line = (x) => { ev('pointerdown', x, 20); ev('pointermove', x + 30, 60); ev('pointermove', x + 60, 90); ev('pointerup', x + 60, 90); };
+    try {
+      w.eval(`currentAttemptId = null; testMode = false; timedSession = false; practiceAnswers = []; score = 0;
+        questions = [{ id:'d1', type:'numeric', text:'2+2', correct:4, cat:'Addition', domain:'OA' }, { id:'d2', type:'numeric', text:'3+3', correct:6, cat:'Addition', domain:'OA' }];
+        currentQ = 0; show('question-screen'); renderQuestion(); _showScratch(true); setScratchMode('draw');`);
+      const q = w.eval('questions[0]');
+      line(10); line(60);
+      assert(JSON.parse(q._drawing).length === 2, 'two lines not kept');
+      pad.querySelector('[data-a="undo"]').click();
+      assert(JSON.parse(q._drawing).length === 1, 'undo failed');
+      pad.querySelector('[data-a="clear"]').click();
+      assert(q._drawing === '', 'clear failed');
+      pad.querySelector('[data-a="undo"]').click();
+      assert(JSON.parse(q._drawing).length === 1, 'clear could not be undone');
+      ev('pointerdown', 5, 5, { button: 2 }); ev('pointerup', 5, 5);
+      assert(JSON.parse(q._drawing).length === 1, 'a right click drew');
+      pad.querySelector('[data-a="big"]').click();
+      assert(pad.parentElement === aDoc.body && pad.querySelector('.pad-q').textContent === '2+2', 'bigger pad not on top, or without its question');
+      pad.querySelector('[data-a="big"]').click();
+      assert(pad.parentElement.id === 'scratch-body' && JSON.parse(q._drawing).length === 1, 'pad did not go back');
+      pad.querySelector('[data-a="big"]').click(); w.eval(`show('end-screen')`);
+      assert(!pad.classList.contains('big'), 'bigger pad left covering the results');
+      w.eval(`show('question-screen'); { const d = questions[0]._drawing; _resetScratch(questions[0]); }`);
+      line(10);
+      w.eval(`setScratchMode('type')`);
+      const t = aDoc.getElementById('scratch-input'); t.value = 'typed'; t.dispatchEvent(new w.Event('input'));
+      assert(pad.classList.contains('hidden') && aDoc.getElementById('scratch-draw-btn').classList.contains('has'), 'no sign the drawing is still there');
+      w.eval(`setScratchMode('draw')`);
+      assert(t.value === 'typed' && JSON.parse(q._drawing).length === 1, 'switching lost work');
+      aDoc.getElementById('numeric-input').value = '4'; w.eval('primaryAction()');
+      const a = w.eval('practiceAnswers[0]');
+      assert(a.q._drawing && a.q._scratch === 'typed', 'not kept with the answer');
+      line(80);
+      assert(JSON.parse(q._drawing).length === 1, 'could draw after Submit');
+      const html = appData.scratchHTML(a.q._scratch, a.q._drawing);
+      assert(html.includes('<pre>typed') && html.includes('<svg'), 'review does not show both');
+      w.eval('currentQ = 1; renderQuestion()');
+      assert(w.eval('questions[1]._drawing') === '' && !pad.classList.contains('off'), 'next question did not get a clean sheet');
+    } finally {
+      w.eval('practiceAnswers = []; questions = []; score = 0;');
+      if (was === null) w.localStorage.removeItem('ask_scratch_mode'); else w.localStorage.setItem('ask_scratch_mode', was);
+    }
+    return 'draw, undo, clear, switch, lock';
+  });
+
+  await test('A drawing is saved with its answer, up to a limit', async () => {
+    const at = await (await db('attempts', { method:'POST', headers:{ ...HEADERS, Prefer:'return=representation' }, body: JSON.stringify({ student:'__test__', subject:'Math', mode:'practice', domain:'All', score:0, total:0, pct:0 }) })).json();
+    const id = at[0].id, row = (d) => JSON.stringify({ attempt_id:id, student:'__test__', subject:'Math', question_text:'q', correct:true, scratch_drawing:d });
+    try {
+      assert((await db('question_attempts', { method:'POST', body: row('[[0,1,2,3,4]]') })).ok, 'could not save');
+      assert(!(await db('question_attempts', { method:'POST', body: row('1'.repeat(60001)) })).ok, 'no limit');
+    } finally {
+      await db(`question_attempts?attempt_id=eq.${id}`, { method:'DELETE' });
+      await db(`attempts?id=eq.${id}`, { method:'DELETE' });
+    }
+    return 'saved and limited';
+  });
+
   suite('🔔 Sounds (iframe)');
 
   await test('Sounds are random and never the same twice running', async () => {
